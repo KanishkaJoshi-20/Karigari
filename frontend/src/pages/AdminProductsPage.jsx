@@ -117,7 +117,7 @@ const AdminProductsPage = () => {
       {showForm && (
         <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
           <form onSubmit={handleSubmit} className="bg-white rounded-lg shadow-xl w-full max-w-lg p-6 relative max-h-[90vh] overflow-y-auto">
-            <button type="button" onClick={() => setShowForm(false)} className="absolute top-4 right-4 text-gray-500 hover:text-black">
+            <button type="button" aria-label="Close product form" onClick={() => setShowForm(false)} className="absolute top-4 right-4 text-gray-500 hover:text-black">
               <FaTimes size={18} />
             </button>
             <h2 className="text-xl font-semibold mb-4">{editingId ? "Edit Product" : "Add Product"}</h2>

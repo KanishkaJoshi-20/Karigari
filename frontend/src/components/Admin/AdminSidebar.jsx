@@ -13,6 +13,8 @@ const AdminSidebar = ({ onClose }) => {
 
       {/* Close button (mobile only) */}
       <button
+        type="button"
+        aria-label="Close admin menu"
         onClick={onClose}
         className="absolute top-4 right-4 md:hidden"
       >

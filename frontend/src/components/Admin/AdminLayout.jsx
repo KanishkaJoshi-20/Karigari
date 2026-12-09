@@ -79,7 +79,7 @@ const AdminLayout = () => {
 
       {/* Mobile Top Bar */}
       <div className="md:hidden flex items-center gap-4 bg-gray-900 text-white p-4">
-        <button onClick={toggleSidebar}>
+        <button type="button" aria-label="Toggle admin menu" onClick={toggleSidebar}>
           <FaBars size={22} />
         </button>
         <h1 className="text-lg font-semibold">Karigari Admin</h1>

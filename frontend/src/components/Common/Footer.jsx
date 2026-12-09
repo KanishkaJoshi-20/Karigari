@@ -60,6 +60,7 @@ const Footer = () => {
               href="https://instagram.com/karigari.crochet"
               target="_blank"
               rel="noopener noreferrer"
+              aria-label="Karigari on Instagram"
               className="text-gray-600 hover:text-gray-900 transition"
             >
               <FaInstagram size={20} />

@@ -26,6 +26,9 @@ const CartDrawer = ({ drawerOpen, toggleCartDrawer }) => {
 
                     {/* Drawer Body */}
                     <Motion.div
+                        role="dialog"
+                        aria-modal="true"
+                        aria-label="Your Cart"
                         initial={{ x: "100%" }}
                         animate={{ x: 0 }}
                         exit={{ x: "100%" }}
@@ -34,7 +37,7 @@ const CartDrawer = ({ drawerOpen, toggleCartDrawer }) => {
                     >
                         {/* close button */}
                         <div className='flex justify-end p-4 border-b border-gray-100'>
-                            <button onClick={toggleCartDrawer} className="p-2 hover:bg-gray-100 rounded-full transition-colors">
+                            <button type="button" aria-label="Close cart" onClick={toggleCartDrawer} className="p-2 hover:bg-gray-100 rounded-full transition-colors">
                                 <X className='h-5 w-5 text-gray-600' />
                             </button>
                         </div>

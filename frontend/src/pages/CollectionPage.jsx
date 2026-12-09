@@ -132,6 +132,8 @@ const CollectionPage = () => {
       >
         {/* Close button for mobile */}
         <button
+          type="button"
+          aria-label="Close filters"
           onClick={toggleSidebar}
           className="lg:hidden absolute top-4 right-4 p-2 hover:bg-gray-100 rounded"
         >

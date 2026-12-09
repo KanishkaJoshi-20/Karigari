@@ -45,6 +45,8 @@ export default function ProductGallery({ product, mainImage, setMainImage }) {
                     src={currentMainImage}
                 />
                 <button 
+                    type="button"
+                    aria-label={isWishlisted ? "Remove from wishlist" : "Add to wishlist"}
                     onClick={handleWishlistClick}
                     className="absolute top-4 right-4 p-2 bg-white/80 backdrop-blur-md rounded-full shadow-sm hover:scale-110 transition-transform"
                 >

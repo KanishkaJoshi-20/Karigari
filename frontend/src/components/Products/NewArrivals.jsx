@@ -40,9 +40,11 @@ function NewArrivals({ products = [], loading = false }) {
     const handleScroll = () => {
         const scrollContainer = scrollRef.current;
         if(scrollContainer){
+            const SCROLL_TOLERANCE_PX = 2;
             const leftScroll = scrollContainer.scrollLeft;
-            const rightScroll = scrollContainer.scrollWidth > leftScroll + scrollContainer.clientWidth;
-            setCanScrollLeft(leftScroll > 0);
+            const rightScroll =
+                scrollContainer.scrollWidth - (leftScroll + scrollContainer.clientWidth) > SCROLL_TOLERANCE_PX;
+            setCanScrollLeft(leftScroll > SCROLL_TOLERANCE_PX);
             setCanScrollRight(rightScroll);
         }
     }

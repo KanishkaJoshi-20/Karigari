@@ -24,6 +24,8 @@ export default function RelatedProducts({ products }) {
                                     src={getImageUrl(product.image || product.images?.[0]?.url)} 
                                 />
                                 <button 
+                                    type="button"
+                                    aria-label={wishlistItems?.some(item => item._id === product._id) ? `Remove ${product.name} from wishlist` : `Add ${product.name} to wishlist`}
                                     onClick={(e) => {
                                         e.preventDefault();
                                         dispatch(toggleWishlist(product));

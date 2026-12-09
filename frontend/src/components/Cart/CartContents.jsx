@@ -39,6 +39,8 @@ const CartContents = () => {
                                 </p>
                                 <div className="flex items-center mt-2">
                                     <button
+                                        type="button"
+                                        aria-label={`Decrease quantity of ${product.name}`}
                                         onClick={() => updateQuantity(product, (product.qty || 1) - 1)}
                                         className="border rounded px-2 py-1 text-xl font-medium"
                                     >
@@ -46,6 +48,8 @@ const CartContents = () => {
                                     </button>
                                     <span className="mx-4">{product.qty || 1}</span>
                                     <button
+                                        type="button"
+                                        aria-label={`Increase quantity of ${product.name}`}
                                         onClick={() => updateQuantity(product, (product.qty || 1) + 1)}
                                         className="border rounded px-2 py-1 text-xl font-medium"
                                     >
@@ -56,7 +60,11 @@ const CartContents = () => {
                         </div>
                         <div className="text-right">
                             <p className="font-medium">₹{(product.price * (product.qty || 1)).toLocaleString()}</p>
-                            <button onClick={() => handleRemove(product.product)}>
+                            <button
+                                type="button"
+                                aria-label={`Remove ${product.name} from cart`}
+                                onClick={() => handleRemove(product.product)}
+                            >
                                 <Trash className="h-5 w-5 mt-2 text-red-600 hover:text-red-800" />
                             </button>
                         </div>
