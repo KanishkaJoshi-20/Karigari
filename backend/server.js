@@ -1,7 +1,7 @@
+import "./config/env.js";
 import path from "path";
 import { fileURLToPath } from "url";
 import express from "express";
-import dotenv from "dotenv";
 import cors from "cors";
 import helmet from "helmet";
 import rateLimit from "express-rate-limit";
@@ -13,20 +13,19 @@ import userRoutes from "./routes/userRoutes.js";
 import googleAuthRoutes from "./routes/googleAuthRoutes.js";
 import productRoutes from "./routes/productRoutes.js";
 import cartRoutes from "./routes/cartRoutes.js";
+import wishlistRoutes from "./routes/wishlistRoutes.js";
 import checkoutRoutes from "./routes/checkoutRoutes.js";
+import paymentRoutes from "./routes/paymentRoutes.js";
 import uploadRoutes from "./routes/uploadRoutes.js";
 import adminRoutes from "./routes/adminRoutes.js";
 import productAdminRoutes from "./routes/productAdminRoutes.js";
 import adminOrderRoutes from "./routes/adminOrderRoutes.js";
-import wishlistRoutes from "./routes/wishlistRoutes.js";
-import paymentRoutes from "./routes/paymentRoutes.js";
 import sendEmail from "./utils/sendEmail.js";
+import { protect, admin } from "./middleware/authMiddleware.js";
 import { notFound, errorHandler } from "./middleware/errorMiddleware.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-
-dotenv.config({ path: path.join(__dirname, ".env") });
 
 // Validate critical environment variables before anything else
 const requiredEnvVars = ["JWT_SECRET", "MONGO_URI", "SESSION_SECRET"];
@@ -36,12 +35,15 @@ for (const envVar of requiredEnvVars) {
   }
 }
 
-connectDB();
+if (process.env.NODE_ENV !== "test") {
+  connectDB();
+}
 
 // Configure Passport
 configurePassport();
 
 const app = express();
+app.set("trust proxy", 1);
 
 // ═══════════════════════════════════════════════════════════════════
 // SECURITY MIDDLEWARE
@@ -83,6 +85,7 @@ const loginLimiter = rateLimit({
 app.use("/api/", apiLimiter);
 app.use("/api/users/login", loginLimiter);
 app.use("/api/users/register", loginLimiter);
+app.use("/api/admin/login", loginLimiter);
 
 // Body size limits
 app.use(express.json({ limit: "10mb" }));
@@ -128,22 +131,26 @@ app.use("/api/admin", adminRoutes);
 app.use("/api/admin/products", productAdminRoutes);
 app.use("/api/admin/orders", adminOrderRoutes);
 
-// ─── DEV/DEBUG: Test Email Route ────────────────────────────────────────────
-// Hit GET /api/test-email?to=youremail@gmail.com to verify email works on Render
-app.get("/api/test-email", async (req, res) => {
-  const to = req.query.to || process.env.EMAIL_USER;
-  try {
-    await sendEmail({
-      to,
-      subject: "Karigari — Test Email ✅",
-      html: `<p>If you're seeing this, email is working correctly on <strong>${process.env.NODE_ENV}</strong>.</p>`,
-    });
-    res.json({ success: true, message: `Test email sent to ${to}` });
-  } catch (err) {
-    console.error("[Email Test] Error:", err);
-    res.status(500).json({ success: false, error: err.message, code: err.code });
-  }
-});
+// ─── DEV/ADMIN ONLY: Test Email Route ────────────────────────────────────────
+if (process.env.NODE_ENV !== "production") {
+  app.get("/api/test-email", protect, admin, async (req, res) => {
+    const to = req.query.to || req.user?.email || process.env.ADMIN_EMAIL;
+    if (!to) {
+      return res.status(400).json({ success: false, message: "Recipient email is required" });
+    }
+    try {
+      await sendEmail({
+        to,
+        subject: "Karigari — Test Email ✅",
+        html: `<p>If you're seeing this, email is working correctly on <strong>${process.env.NODE_ENV}</strong>.</p>`,
+      });
+      res.json({ success: true, message: `Test email sent to ${to}` });
+    } catch (err) {
+      console.error("[Email Test] Error:", err.message);
+      res.status(500).json({ success: false, message: "Failed to send test email" });
+    }
+  });
+}
 
 if (process.env.NODE_ENV === "production") {
   app.use(express.static(path.join(__dirname, "../frontend/dist")));
@@ -162,7 +169,7 @@ app.use(notFound);
 app.use(errorHandler);
 
 const PORT = process.env.PORT || 5000;
-if (process.env.VERCEL !== "1") {
+if (process.env.VERCEL !== "1" && process.env.NODE_ENV !== "test") {
   app.listen(PORT, () => {
     console.log(`Server running on port ${PORT}`);
   });

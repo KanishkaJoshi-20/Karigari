@@ -2,8 +2,8 @@ import User from "../models/user.js";
 import generateToken from "../utils/generateToken.js";
 import asyncHandler from "../middleware/asyncHandler.js";
 
-// Helper to build user response object (includes address fields)
-const adminEmail = process.env.ADMIN_EMAIL?.toLowerCase();
+// Helper to read ADMIN_EMAIL dynamically after dotenv initialization
+const getAdminEmail = () => process.env.ADMIN_EMAIL?.toLowerCase();
 
 const userResponse = (user, token) => ({
   user: {
@@ -35,7 +35,8 @@ export const registerUser = asyncHandler(async (req, res, next) => {
     throw new Error("User already exists");
   }
 
-  const isAdmin = email.toLowerCase() === adminEmail;
+  const adminEmail = getAdminEmail();
+  const isAdmin = Boolean(adminEmail && email.toLowerCase() === adminEmail);
   const user = await User.create({ name, email, password, isAdmin });
 
   res.status(201).json(userResponse(user, generateToken(user._id)));

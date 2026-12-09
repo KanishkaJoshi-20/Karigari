@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { FaBars } from "react-icons/fa";
 import { Outlet, useNavigate } from "react-router-dom";
 import { useSelector, useDispatch } from "react-redux";
-import { loginUser } from "../../redux/slices/authSlice";
+import { adminLogin } from "../../redux/slices/authSlice";
 import { toast } from "sonner";
 import AdminSidebar from "./AdminSidebar";
 
@@ -24,7 +24,7 @@ const AdminLayout = () => {
   const handleAdminLogin = async (e) => {
     e.preventDefault();
     try {
-      const result = await dispatch(loginUser({ email, password })).unwrap();
+      const result = await dispatch(adminLogin({ email, password })).unwrap();
       if (!result.user?.isAdmin) {
         toast.error("You are not authorized as admin");
       }

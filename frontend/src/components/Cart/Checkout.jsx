@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { useSelector, useDispatch } from "react-redux";
@@ -302,6 +302,12 @@ const Checkout = () => {
   const [paymentMethod, setPaymentMethod] = useState("COD");
   const [loading, setLoading] = useState(false);
   const [isEditingAddress, setIsEditingAddress] = useState(false);
+  const isSubmittingRef = useRef(false);
+  const idempotencyKeyRef = useRef(
+    typeof crypto !== "undefined" && crypto.randomUUID
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2)}`
+  );
   const [shippingAddress, setShippingAddress] = useState({
     email: "",
     firstName: "",
@@ -327,9 +333,12 @@ const Checkout = () => {
     document.body.appendChild(script);
   }, [user, navigate]);
 
+  const userId = user?._id;
   useEffect(() => {
-    dispatch(getUserProfile());
-  }, [dispatch]);
+    if (userId) {
+      dispatch(getUserProfile());
+    }
+  }, [dispatch, userId]);
 
   useEffect(() => {
     if (!user) return;
@@ -415,16 +424,31 @@ const Checkout = () => {
   };
 
   const handlePlaceOrder = async () => {
+    if (isSubmittingRef.current) return;
+    isSubmittingRef.current = true;
     try {
       setLoading(true);
 
+      if (!cartItems || cartItems.length === 0) {
+        toast.error("Your cart is empty");
+        return;
+      }
+
+      const sanitizedOrderItems = cartItems.map((item) => ({
+        qty: Number(item.qty) || 1,
+        product: item.product || item._id,
+      }));
+
       const orderData = {
-        orderItems: cartItems,
-        shippingAddress,
+        orderItems: sanitizedOrderItems,
+        shippingAddress: {
+          address: shippingAddress.address,
+          city: shippingAddress.city,
+          postalCode: shippingAddress.postalCode,
+          country: shippingAddress.country,
+        },
         paymentMethod,
-        itemsPrice: subtotal,
-        shippingPrice: SHIPPING_COST,
-        totalPrice: total,
+        idempotencyKey: idempotencyKeyRef.current,
       };
 
       const order = await dispatch(createOrder(orderData)).unwrap();
@@ -474,8 +498,11 @@ const Checkout = () => {
       const razorpay = new window.Razorpay(options);
       razorpay.open();
     } catch (error) {
-      toast.error(error?.message || "Failed to place order");
+      console.error("Order error:", error);
+      const message = typeof error === "string" ? error : (error?.message || error?.data?.message || "Failed to place order");
+      toast.error(message);
     } finally {
+      isSubmittingRef.current = false;
       setLoading(false);
     }
   };

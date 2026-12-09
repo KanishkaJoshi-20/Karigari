@@ -190,6 +190,14 @@ const authSlice = createSlice({
     builder.addCase(getUserProfile.rejected, (state, action) => {
       state.loading = false;
       state.error = action.payload;
+      if (
+        typeof action.payload === "string" &&
+        (action.payload.includes("Not authorized") || action.payload.includes("token failed"))
+      ) {
+        state.user = null;
+        localStorage.removeItem("userInfo");
+        localStorage.removeItem("userToken");
+      }
     });
 
     // Update Profile

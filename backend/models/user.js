@@ -35,6 +35,16 @@ const userSchema = new mongoose.Schema(
       type: String,
       default: null,
     },
+    oauthCodeHash: {
+      type: String,
+      default: null,
+      select: false,
+    },
+    oauthCodeExpiresAt: {
+      type: Date,
+      default: null,
+      select: false,
+    },
     isAdmin: {
       type: Boolean,
       default: false,

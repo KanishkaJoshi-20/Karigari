@@ -35,4 +35,18 @@ axiosInstance.interceptors.request.use(
   }
 );
 
+// Interceptor to handle responses and 401 Unauthorized errors
+axiosInstance.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    const hadAuthHeader = Boolean(error.config?.headers?.Authorization);
+    if (error.response && error.response.status === 401 && hadAuthHeader) {
+      localStorage.removeItem("userToken");
+      localStorage.removeItem("userInfo");
+      window.dispatchEvent(new CustomEvent("auth:unauthorized", { detail: error.response?.data?.message }));
+    }
+    return Promise.reject(error);
+  }
+);
+
 export default axiosInstance;

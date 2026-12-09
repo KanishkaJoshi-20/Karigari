@@ -1,11 +1,18 @@
-// backend/services/razorpayService.js
+// backend/services/razorpayServices.js
 import Razorpay from 'razorpay';
 import crypto from 'crypto';
 
-const razorpay = new Razorpay({
-  key_id: process.env.RAZORPAY_KEY_ID,
-  key_secret: process.env.RAZORPAY_KEY_SECRET,
-});
+let razorpayInstance = null;
+
+const getRazorpayClient = () => {
+  if (!razorpayInstance) {
+    razorpayInstance = new Razorpay({
+      key_id: process.env.RAZORPAY_KEY_ID,
+      key_secret: process.env.RAZORPAY_KEY_SECRET,
+    });
+  }
+  return razorpayInstance;
+};
 
 export const createRazorpayOrder = async (amount, description) => {
   try {
@@ -14,7 +21,7 @@ export const createRazorpayOrder = async (amount, description) => {
       currency: 'INR',
       description,
     };
-    const order = await razorpay.orders.create(options);
+    const order = await getRazorpayClient().orders.create(options);
     return order;
   } catch (error) {
     throw new Error(`Razorpay order creation failed: ${error.message}`);
@@ -30,4 +37,4 @@ export const verifyPaymentSignature = (orderId, paymentId, signature) => {
   return expectedSignature === signature;
 };
 
-export default razorpay;
+export default getRazorpayClient;

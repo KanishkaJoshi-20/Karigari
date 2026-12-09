@@ -2,7 +2,23 @@ import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useDispatch } from "react-redux";
 import { toast } from "sonner";
-import { setGoogleUser } from "../redux/slices/authSlice"; // ✅ Import the action
+import { setGoogleUser } from "../redux/slices/authSlice";
+import { googleAuthService } from "../services/googleAuthService";
+
+// Prevent React StrictMode double-mount from consuming the single-use code twice
+const inflightExchanges = new Map();
+
+const exchangeOnce = (code) => {
+  if (!inflightExchanges.has(code)) {
+    const promise = googleAuthService
+      .exchangeGoogleCode(code)
+      .finally(() => {
+        setTimeout(() => inflightExchanges.delete(code), 5000);
+      });
+    inflightExchanges.set(code, promise);
+  }
+  return inflightExchanges.get(code);
+};
 
 const AuthSuccess = () => {
   const navigate = useNavigate();
@@ -10,36 +26,46 @@ const AuthSuccess = () => {
 
   useEffect(() => {
     const searchParams = new URLSearchParams(window.location.search);
-    const token = searchParams.get("token");
-    const email = searchParams.get("email");
-    const name = searchParams.get("name");
+    const code = searchParams.get("code");
+    const errorMsg = searchParams.get("error");
 
-    if (token && email) {
-      try {
-        // Store token in localStorage
-        localStorage.setItem("userToken", token);
-
-        // Dispatch Redux action with user data
-        const userData = { email, name, _id: "" };
-        dispatch(setGoogleUser(userData)); // ✅ Use the action
-
-        toast.success("Welcome! You're now logged in.");
-        
-        // Clear URL params
-        window.history.replaceState({}, document.title, window.location.pathname);
-        
-        // Redirect to home
-        setTimeout(() => {
-          navigate("/", { replace: true });
-        }, 500);
-      } catch (error) {
-        console.error("Auth success error:", error);
-        toast.error("Failed to complete login");
-        navigate("/login", { replace: true });
-      }
-    } else {
+    if (errorMsg) {
+      window.history.replaceState({}, document.title, window.location.pathname);
+      toast.error(`Login failed: ${errorMsg}`);
       navigate("/login", { replace: true });
+      return;
     }
+
+    if (!code) {
+      navigate("/login", { replace: true });
+      return;
+    }
+
+    // Remove the one-time code from the browser address bar immediately
+    window.history.replaceState({}, document.title, window.location.pathname);
+
+    let cancelled = false;
+    exchangeOnce(code)
+      .then((data) => {
+        if (cancelled) return;
+        if (!data?.token || !data?.user) {
+          throw new Error("Invalid authentication response");
+        }
+        localStorage.setItem("userToken", data.token);
+        dispatch(setGoogleUser(data.user));
+        toast.success("Welcome! You're now logged in.");
+        navigate("/", { replace: true });
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        console.error("Auth success error:", error);
+        toast.error(error?.response?.data?.message || "Failed to complete login");
+        navigate("/login", { replace: true });
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, [navigate, dispatch]);
 
   return (

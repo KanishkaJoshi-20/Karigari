@@ -4,7 +4,9 @@ import { useDispatch, useSelector } from 'react-redux'
 import { fetchWishlist } from './redux/slices/wishlistSlice'
 import UserLayout from './components/Layout/UserLayout'
 import Home from './pages/Home'
-import { Toaster } from 'sonner'
+import { Toaster, toast } from 'sonner'
+import { logout } from './redux/slices/authSlice'
+import { clearCart } from './redux/slices/cartSlice'
 import Login from './pages/Login'
 import Register from './pages/Register'
 import Profile from './pages/Profile'
@@ -30,6 +32,19 @@ import ErrorBoundary from './components/ErrorBoundary'
 function App() {
   const dispatch = useDispatch();
   const { user } = useSelector((state) => state.auth);
+
+  useEffect(() => {
+    const handleUnauthorized = () => {
+      dispatch(logout());
+      dispatch(clearCart());
+      toast.error("Session expired. Please sign in again.");
+    };
+
+    window.addEventListener("auth:unauthorized", handleUnauthorized);
+    return () => {
+      window.removeEventListener("auth:unauthorized", handleUnauthorized);
+    };
+  }, [dispatch]);
 
   useEffect(() => {
     if (user) {

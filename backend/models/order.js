@@ -81,9 +81,20 @@ const orderSchema = new mongoose.Schema(
     deliveredAt: {
       type: Date,
     },
+    idempotencyKey: {
+      type: String,
+    },
   },
   {
     timestamps: true,
+  }
+);
+
+orderSchema.index(
+  { user: 1, idempotencyKey: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { idempotencyKey: { $type: "string" } },
   }
 );
 

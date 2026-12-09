@@ -24,36 +24,16 @@ const Register = () => {
     }
   }, [user, navigate]);
 
-  // Handle OAuth redirect callback
+  // Handle OAuth error query param
   useEffect(() => {
     const searchParams = new URLSearchParams(window.location.search);
-    const token = searchParams.get("token");
     const errorMsg = searchParams.get("error");
-
-    if (token) {
-      const email = searchParams.get("email");
-      const name = searchParams.get("name");
-      
-      localStorage.setItem("userToken", token);
-      localStorage.setItem(
-        "userInfo",
-        JSON.stringify({
-          email,
-          name,
-          _id: "",
-        })
-      );
-
-      window.history.replaceState({}, document.title, window.location.pathname);
-      navigate("/");
-      toast.success("Account created and logged in successfully!");
-    }
 
     if (errorMsg) {
       toast.error(`Sign up failed: ${errorMsg}`);
       window.history.replaceState({}, document.title, window.location.pathname);
     }
-  }, [navigate]);
+  }, []);
 
   const handleSubmit = (e) => {
     e.preventDefault();
