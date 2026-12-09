@@ -8,7 +8,7 @@
 | K-02 Payment integrity | P0 | Sandbox implementation, live disabled | Order binding, server amount, signature and capture checks. Fixture tests pass. Run real test-mode callback and webhook reconciliation. |
 | K-03 Packing | P0 | Implemented | Recipient, phone, state and items captured on new orders; admin packing detail and manual tracking. Confirm owner can pack from a real fixture purchase on mobile. |
 | K-04 Shipping | P0 | Owner decision pending | Conflicting free-shipping claims removed. Existing flat ₹50 remains provisional. Confirm boundary, zone and value before enabling orders. |
-| K-05 Release baseline | P0 | Development baseline preserved | Original working copy preserved on a separate local branch checkout. Obtain actual deployed frontend and backend commit IDs, config and rollback targets. |
+| K-05 Release baseline | P0 | Development baseline preserved | The Karigari Vercel production deployment and Render Karigari-1 last successful live deployment both point to 618a9ff on main. The only tracked change between that commit and the original local HEAD bf64481 is Interview_Prep.md. Configuration parity and a staging rollback rehearsal remain open. |
 | K-06 Checkout contract | P1 | Implemented for Test Mode | Checkout options come from backend; buyer can resume from order details. Validate modal, dismissal, late capture and script-load failure on staging. |
 | K-07 Payment operations | P1 | Partial | Raw signed callbacks, capture checks, duplicate-safe paid transition, order-level reconciliation and refund event summaries. Verify missed/out-of-order events, ambiguous gateway creation and the provider dashboard procedure; periodic reconciliation and live approval remain open. |
 | K-08 Inventory and retries | P1 | Partial | Stable per-tab checkout key, replay response and fingerprint; transactional production checkout and pre-dispatch COD cancellation. Test final-unit concurrency, inventory after interruption, multi-device retries, prepaid reservation expiry and late captures before live payments. |
@@ -48,7 +48,7 @@
 | Render | Kanishka's workspace has a separate project named karigari-api-staging and an empty Staging environment. The connected Karigari repository offered only main. | Make the tested branch available, select the Free instance and record the service outbound IP ranges. |
 | MongoDB Atlas | Separate project and cluster both named karigari-staging. Atlas showed Active and Free. AWS Mumbai, 512 MB, $0/hour. Sample data and automatic security setup were unchecked. | Configure database-scoped application access and the staging service IP allowlist before verifying connectivity. |
 | Source | Tested app commit 843b4e4 is local on development/production-readiness. Git could not reach GitHub from the local execution environment. | Verify the hosted commit before deploying the API. |
-| Frontend and payments | No staging frontend URL or hosted Razorpay transaction has been verified. | Confirm a free eligible frontend host, connect the API and run COD before the gateway tests. |
+| Frontend and payments | The Vercel workspace containing karigari-sigma.vercel.app is on Hobby. No staging frontend URL or hosted Razorpay transaction has been verified. | Await the staging host choice, connect the API and run COD before the gateway tests. |
 
 ## Staging acceptance sequence
 
