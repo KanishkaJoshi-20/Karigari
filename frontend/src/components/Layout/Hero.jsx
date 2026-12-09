@@ -1,20 +1,25 @@
 import { motion as Motion } from "framer-motion";
 import { Link } from "react-router-dom";
+import heroImage from "../../assets/Hero-image.jpeg";
 
 function Hero() {
   return (
-    <section className="relative overflow-hidden">
+    <section className="relative overflow-hidden bg-[#2A2420]">
       {/* Background Image */}
       <img
-        src="https://www.kheyo.com/wp-content/uploads/2024/09/03e017acthumbnail.jpeg"
-        alt="Karigari"
-        className="w-full h-[55vh] md:h-[75vh] object-cover"
+        src={heroImage}
+        alt="Karigari handmade crochet yarn and hooks"
+        width={1024}
+        height={512}
+        loading="eager"
+        decoding="async"
+        className="block w-full min-h-[340px] h-[55vh] md:h-[75vh] object-cover object-center"
       />
 
       {/* Overlay */}
       <div className="absolute inset-0 bg-black/55 flex items-center justify-center">
         <Motion.div
-          className="text-center text-white"
+          className="text-center text-white px-4"
           initial="hidden"
           animate="visible"
           variants={{

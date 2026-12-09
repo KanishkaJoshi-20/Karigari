@@ -51,28 +51,34 @@ function NewArrivals({ products = [], loading = false }) {
         const scrollContainer = scrollRef.current;
         if(scrollContainer){
             scrollContainer.addEventListener('scroll', handleScroll);
+            window.addEventListener('resize', handleScroll);
             handleScroll(); // Initial check
             return () => {
                 scrollContainer.removeEventListener('scroll', handleScroll); // Cleanup
+                window.removeEventListener('resize', handleScroll);
             }
         }
-    },[])
+    },[products.length, loading])
 
   return (
     <section className='py-16 px-4 lg:px-0'>
         <div className='container mx-auto text-center mb-10 relative'>
             <h2 className="text-3xl font-bold mb-4 mt-4">Explore New Arrivals</h2>
-            <p className='text-lg text-gray-600 mb-8'>Discover our latest collection of handcrafted crochet items.</p>
+            <p className='text-lg text-gray-600 mb-4 md:mb-8'>Discover our latest collection of handcrafted crochet items.</p>
 
             {/* Scroll Button */}
-            <div className="absolute right-0 top-1/2 transform -translate-y-1/2 flex space-x-2">
+            <div className="flex justify-center space-x-2 md:absolute md:right-0 md:top-1/2 md:-translate-y-1/2">
                 <button 
+                type="button"
+                aria-label="Scroll new arrivals left"
                 onClick={() => scroll('left')}
                 disabled={!canScrollLeft}
                 className={`bg-white border border-gray-300 rounded-full p-2 shadow-md hover:bg-gray-100 transition ${!canScrollLeft ? 'opacity-50 cursor-not-allowed' : ''}`}>
                     <FiChevronLeft className='text-2xl'/>
                 </button>
                 <button 
+                type="button"
+                aria-label="Scroll new arrivals right"
                 disabled={!canScrollRight}
                 onClick={() => scroll('right')}
                 className={`bg-white border border-gray-300 rounded-full p-2 shadow-md hover:bg-gray-100 transition ${!canScrollRight ? 'opacity-50 cursor-not-allowed' : ''}`}>
