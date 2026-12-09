@@ -1,6 +1,6 @@
 # Production readiness tracker
 
-**9 December 2026 · development branch · HOLD real orders and handover.** This document updates the 23 findings in the Phase 1 audit. “Implemented” means the code exists on this branch; production, browser and provider acceptance remain separate. The source snapshot is commit 4fed607. Nisha has no admin account, has not approved a shipping policy, and has no staging environment. Kanishka approved a separate free staging deployment with synthetic data. The hosting account and project are awaiting identification.
+**9 December 2026 · development branch · HOLD real orders and handover.** This document updates the 23 findings in the Phase 1 audit. “Implemented” means the code exists on this branch; production, browser and provider acceptance remain separate. The source snapshot is commit 4fed607. Nisha has no admin account and has not approved a shipping policy. Kanishka approved separate free staging resources with synthetic data.
 
 | Audit ID | Priority | Development result | Evidence or remaining acceptance gate |
 |---|---|---|---|
@@ -37,9 +37,18 @@
 | Frontend production build and lint | Passed | Vite produced storefront and lazy route chunks. Entry bundle still exceeds the default 500 kB warning threshold. |
 | Backend syntax / working-tree whitespace | Passed | JavaScript syntax checks and git diff --check. |
 | Disposable MongoDB/HTTP purchase and dispatch | Blocked | Script started a separate mongod and the driver received EACCES on loopback. No transaction-backed pass claimed. |
-| Browser E2E, console/network, mobile/tablet/desktop and assistive tech | Blocked | Local browser preview timed out in the audit; loopback remains denied. Staging does not exist. |
+| Browser E2E, console/network, mobile/tablet/desktop and assistive tech | Blocked | Local browser preview timed out in the audit; loopback remains denied. The Atlas staging cluster is active. A hosted staging application is still pending. |
 | Current complete dependency scan | Blocked | Registry unavailable. Removed the previously matched Cloudinary package, but this is not a clean scan of the remaining dependency tree. |
 | Razorpay gateway, interrupted callback, refund, mail, Cloudinary persistence, Google OAuth and restore rehearsal | Not Tested | No live service calls or real customer data used; use the approved staging checklist below. |
+
+## Staging provisioning record
+
+| Component | Verified on 9 December 2026 | Next dependency |
+|---|---|---|
+| Render | Kanishka's workspace has a separate project named karigari-api-staging and an empty Staging environment. The connected Karigari repository offered only main. | Make the tested branch available, select the Free instance and record the service outbound IP ranges. |
+| MongoDB Atlas | Separate project and cluster both named karigari-staging. Atlas showed Active and Free. AWS Mumbai, 512 MB, $0/hour. Sample data and automatic security setup were unchecked. | Configure database-scoped application access and the staging service IP allowlist before verifying connectivity. |
+| Source | Tested app commit 843b4e4 is local on development/production-readiness. Git could not reach GitHub from the local execution environment. | Verify the hosted commit before deploying the API. |
+| Frontend and payments | No staging frontend URL or hosted Razorpay transaction has been verified. | Confirm a free eligible frontend host, connect the API and run COD before the gateway tests. |
 
 ## Staging acceptance sequence
 
