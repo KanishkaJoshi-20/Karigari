@@ -20,6 +20,7 @@ function Home() {
   return (
     <>
     <Hero />
+    <>{error && <p role="alert" className="p-4 text-center">Unable to load products. Reload to try again.</p>}</>
     <NewArrivals products={newArrivalsList} loading={loading} />
     <FeaturedCollection />
     <FeaturesSection />

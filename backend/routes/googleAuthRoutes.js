@@ -7,6 +7,8 @@ import {
 
 const router = express.Router();
 
+router.use("/google", (_req, res, next) => process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET ? next() : res.status(503).send("Google sign-in is currently unavailable."));
+
 // Initiate Google OAuth login
 router.get(
   "/google",

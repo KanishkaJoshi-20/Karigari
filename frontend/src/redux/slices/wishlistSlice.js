@@ -52,6 +52,7 @@ const wishlistSlice = createSlice({
     },
     extraReducers: (builder) => {
         builder
+            .addCase("auth/logout", () => initialState)
             .addCase(fetchWishlist.pending, (state) => {
                 state.loading = true;
             })

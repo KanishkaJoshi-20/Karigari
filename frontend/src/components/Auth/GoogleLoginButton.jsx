@@ -1,10 +1,10 @@
+import { apiOrigin } from "../../api/apiOrigin";
 import React from "react";
 import { FcGoogle } from "react-icons/fc";
 
 const GoogleLoginButton = ({ isLoading = false }) => {
   const handleGoogleLogin = () => {
-    const apiUrl =
-      import.meta.env.VITE_API_URL || "http://localhost:5000";
+    const apiUrl = apiOrigin;
     window.location.href = `${apiUrl}/api/auth/google`;
   };
 

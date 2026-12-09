@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { createElement, useEffect } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { fetchAdminProducts, fetchAdminOrders, fetchAdminUsers } from "../redux/slices/adminSlice";
 import { FaBox, FaShoppingCart, FaUsers, FaRupeeSign } from "react-icons/fa";
@@ -7,7 +7,7 @@ import { Link } from "react-router-dom";
 const StatCard = ({ icon: Icon, label, value, color, to }) => (
   <Link to={to} className={`bg-white rounded-lg shadow p-6 flex items-center gap-4 hover:shadow-md transition`}>
     <div className={`p-3 rounded-full ${color}`}>
-      <Icon className="text-white text-xl" />
+      {createElement(Icon, { className: "text-white text-xl" })}
     </div>
     <div>
       <p className="text-sm text-gray-500">{label}</p>
@@ -26,8 +26,8 @@ function AdminHomePage() {
     dispatch(fetchAdminUsers());
   }, [dispatch]);
 
-  const totalRevenue = orders.reduce((acc, o) => acc + (o.totalPrice || 0), 0);
-  const pendingOrders = orders.filter((o) => !o.isDelivered).length;
+  const totalRevenue = orders.filter(o => o.isPaid).reduce((acc, o) => acc + ((o.totalPrice || 0) - (o.paymentResult?.refundedAmount || 0) / 100), 0);
+  const pendingOrders = orders.filter((o) => !o.isDelivered && o.fulfillmentStatus !== "Cancelled").length;
 
   return (
     <div>
@@ -35,7 +35,7 @@ function AdminHomePage() {
 
       {/* ─── Stats ─── */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-        <StatCard icon={FaRupeeSign} label="Total Revenue" value={`₹${totalRevenue.toLocaleString()}`} color="bg-green-500" to="/admin/orders" />
+        <StatCard icon={FaRupeeSign} label="Payments received" value={`₹${totalRevenue.toLocaleString()}`} color="bg-green-500" to="/admin/orders" />
         <StatCard icon={FaShoppingCart} label="Orders" value={orders.length} color="bg-blue-500" to="/admin/orders" />
         <StatCard icon={FaBox} label="Products" value={products.length} color="bg-purple-500" to="/admin/products" />
         <StatCard icon={FaUsers} label="Customers" value={users.length} color="bg-orange-500" to="/admin/users" />
@@ -63,7 +63,7 @@ function AdminHomePage() {
                 <td className="px-4 py-3 font-medium">₹{order.totalPrice}</td>
                 <td className="px-4 py-3">
                   <span className={`px-2 py-1 text-xs rounded-full font-semibold ${order.isDelivered ? "bg-green-100 text-green-800" : "bg-yellow-100 text-yellow-800"}`}>
-                    {order.isDelivered ? "Delivered" : "Processing"}
+                    {order.isDelivered ? "Delivered" : order.fulfillmentStatus || "Placed"}
                   </span>
                 </td>
                 <td className="px-4 py-3 text-sm">{new Date(order.createdAt).toLocaleDateString("en-IN")}</td>

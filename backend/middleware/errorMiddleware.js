@@ -14,6 +14,7 @@ const errorHandler = (err, req, res, next) => {
         message = 'Resource not found';
     }
 
+    if (statusCode >= 500 && process.env.NODE_ENV === "production") message = "Unable to complete this request.";
     res.status(statusCode).json({
         message,
         stack: process.env.NODE_ENV === 'production' ? null : err.stack,

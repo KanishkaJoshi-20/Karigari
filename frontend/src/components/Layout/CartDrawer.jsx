@@ -1,8 +1,8 @@
 import { X } from 'lucide-react';
-import React, { useState } from 'react'
+import React from 'react'
 import CartContents from '../Cart/CartContents';
 import { useNavigate } from 'react-router-dom';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion as Motion } from 'framer-motion';
 
 const CartDrawer = ({ drawerOpen, toggleCartDrawer }) => {
     const navigate = useNavigate();
@@ -16,7 +16,7 @@ const CartDrawer = ({ drawerOpen, toggleCartDrawer }) => {
             {drawerOpen && (
                 <>
                     {/* Frosted Glass Backdrop */}
-                    <motion.div
+                    <Motion.div
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
                         exit={{ opacity: 0 }}
@@ -25,7 +25,7 @@ const CartDrawer = ({ drawerOpen, toggleCartDrawer }) => {
                     />
 
                     {/* Drawer Body */}
-                    <motion.div
+                    <Motion.div
                         initial={{ x: "100%" }}
                         animate={{ x: 0 }}
                         exit={{ x: "100%" }}
@@ -54,7 +54,7 @@ const CartDrawer = ({ drawerOpen, toggleCartDrawer }) => {
                                 Shipping, taxes, and discount codes calculated at checkout.
                             </p>
                         </div>
-                    </motion.div>
+                    </Motion.div>
                 </>
             )}
         </AnimatePresence>

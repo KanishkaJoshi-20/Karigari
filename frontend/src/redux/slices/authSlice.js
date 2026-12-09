@@ -1,3 +1,4 @@
+import { readStored } from "../../utils/readStored";
 import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
 import axiosInstance from "../../api/axiosConfig";
 
@@ -105,9 +106,8 @@ export const updateUserProfile = createAsyncThunk(
   }
 );
 
-const userInfoFromStorage = localStorage.getItem("userInfo")
-  ? JSON.parse(localStorage.getItem("userInfo"))
-  : null;
+const storedAccount = readStored("userInfo", null);
+const userInfoFromStorage = storedAccount?.user || storedAccount;
 
 const initialState = {
   user: userInfoFromStorage,

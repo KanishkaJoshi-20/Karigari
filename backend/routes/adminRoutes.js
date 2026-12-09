@@ -22,13 +22,13 @@ router.post("/login", validateLogin, validate, asyncHandler(async (req, res, nex
     name: adminUser.name,
     email: adminUser.email,
     isAdmin: adminUser.isAdmin,
-    token: generateToken(adminUser._id),
+    token: generateToken(adminUser._id, adminUser.tokenVersion),
   });
 }));
 
 // Get all users (admin only)
 router.get("/users", protect, admin, asyncHandler(async (req, res, next) => {
-  const users = await User.find({}).select("-password").sort({ createdAt: -1 });
+  const users = await User.find({}).select("name email isAdmin createdAt").sort({ createdAt: -1 });
   res.json(users);
 }));
 

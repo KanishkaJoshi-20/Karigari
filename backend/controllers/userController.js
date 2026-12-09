@@ -2,9 +2,6 @@ import User from "../models/user.js";
 import generateToken from "../utils/generateToken.js";
 import asyncHandler from "../middleware/asyncHandler.js";
 
-// Helper to read ADMIN_EMAIL dynamically after dotenv initialization
-const getAdminEmail = () => process.env.ADMIN_EMAIL?.toLowerCase();
-
 const userResponse = (user, token) => ({
   user: {
     _id: user._id,
@@ -35,11 +32,10 @@ export const registerUser = asyncHandler(async (req, res, next) => {
     throw new Error("User already exists");
   }
 
-  const adminEmail = getAdminEmail();
-  const isAdmin = Boolean(adminEmail && email.toLowerCase() === adminEmail);
-  const user = await User.create({ name, email, password, isAdmin });
+  const phone = typeof req.body.contactNumber === "string" ? req.body.contactNumber.trim() : "";
+  const user = await User.create({ name, email, password, phone, isAdmin: false });
 
-  res.status(201).json(userResponse(user, generateToken(user._id)));
+  res.status(201).json(userResponse(user, generateToken(user._id, user.tokenVersion)));
 });
 
 export const loginUser = asyncHandler(async (req, res, next) => {
@@ -51,7 +47,7 @@ export const loginUser = asyncHandler(async (req, res, next) => {
     throw new Error("Invalid email or password");
   }
 
-  res.json(userResponse(user, generateToken(user._id)));
+  res.json(userResponse(user, generateToken(user._id, user.tokenVersion)));
 });
 
 export const getUserProfile = asyncHandler(async (req, res, next) => {
@@ -73,7 +69,16 @@ export const updateUserProfile = asyncHandler(async (req, res, next) => {
 
   // Update basic fields
   user.name = req.body.name || user.name;
-  user.email = req.body.email || user.email;
+  if ((req.body.email && req.body.email !== user.email) || req.body.password) {
+    if (!req.body.currentPassword || !await user.matchPassword(req.body.currentPassword)) {
+      res.status(403);
+      throw new Error("Confirm the current password to change account credentials.");
+    }
+    user.email = req.body.email || user.email;
+    user.tokenVersion = (user.tokenVersion || 0) + 1;
+    user.resetHash = undefined;
+    user.resetExpiry = undefined;
+  }
 
   if (req.body.password) {
     user.password = req.body.password;
@@ -89,5 +94,5 @@ export const updateUserProfile = asyncHandler(async (req, res, next) => {
 
   const updatedUser = await user.save();
 
-  res.json(userResponse(updatedUser, generateToken(updatedUser._id)));
+  res.json(userResponse(updatedUser, generateToken(updatedUser._id, updatedUser.tokenVersion)));
 });

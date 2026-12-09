@@ -1,13 +1,13 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { FaBars } from "react-icons/fa";
-import { Outlet, useNavigate } from "react-router-dom";
+import { Link, Outlet } from "react-router-dom";
 import { useSelector, useDispatch } from "react-redux";
 import { adminLogin } from "../../redux/slices/authSlice";
 import { toast } from "sonner";
 import AdminSidebar from "./AdminSidebar";
 
 const AdminLayout = () => {
-  const navigate = useNavigate();
+
   const dispatch = useDispatch();
   const { user, loading } = useSelector((state) => state.auth);
 
@@ -68,6 +68,7 @@ const AdminLayout = () => {
           >
             {loading ? "Logging in..." : "Login as Admin"}
           </button>
+          <Link to="/login" className="mt-3 block text-center underline">Use Google sign-in</Link>
         </form>
       </div>
     );

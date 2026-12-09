@@ -1,5 +1,8 @@
 # 🧶 Karigari - Full-Stack E-Commerce Platform for Handmade Crochet
 
+**Release status · development candidate.** Real orders and client handover are pending staging verification, client policy decisions and release approval. Use the [current readiness tracker](docs/Production-Readiness.md) and [operator guide](docs/Handover.md) for current behavior and deployment instructions. The project overview below includes historical descriptions.
+
+
 > **A professional full-stack e-commerce solution developed as a freelance project for a handmade crochet brand to establish online sales, manage inventory, process orders, and scale their artisan business.**
 
 ---

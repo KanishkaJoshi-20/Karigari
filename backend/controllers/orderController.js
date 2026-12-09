@@ -1,10 +1,12 @@
+import { createHash } from "node:crypto";
 import mongoose from "mongoose";
 import Order from "../models/order.js";
+import { sandboxPaymentsEnabled } from "../services/razorpayServices.js";
 import Product from "../models/product.js";
-import User from "../models/user.js";
+import { orderNotices } from "../services/orderNotifications.js";
 import asyncHandler from "../middleware/asyncHandler.js";
-import sendEmail from "../utils/sendEmail.js";
-import orderConfirmationTemplate from "../utils/emailTemplates.js";
+
+
 
 const FLAT_SHIPPING_RATE = 50;
 const round2 = (num) => Math.round((Number(num) + Number.EPSILON) * 100) / 100;
@@ -15,44 +17,36 @@ const isReplicaSetUnsupportedError = (err) =>
   String(err?.message || "").toLowerCase().includes("replica set");
 
 export const addOrderItems = asyncHandler(async (req, res, next) => {
-  const { orderItems, shippingAddress, paymentMethod } = req.body;
+  const { orderItems, shippingAddress, paymentMethod, giftNote } = req.body;
   const rawIdempotencyKey = req.get("Idempotency-Key") || req.body.idempotencyKey;
   const idempotencyKey =
     typeof rawIdempotencyKey === "string" && rawIdempotencyKey.trim()
       ? rawIdempotencyKey.trim()
       : undefined;
 
+  if (idempotencyKey && idempotencyKey.length > 128) return res.status(400).json({ message: "Invalid checkout reference." });
   if (!Array.isArray(orderItems) || orderItems.length === 0) {
     res.status(400);
     throw new Error("No order items provided");
   }
 
-  if (
-    !String(shippingAddress?.address || "").trim() ||
-    !String(shippingAddress?.city || "").trim() ||
-    !String(shippingAddress?.postalCode || "").trim() ||
-    !String(shippingAddress?.country || "").trim()
-  ) {
-    res.status(400);
-    throw new Error("Incomplete shipping address");
-  }
-
-  if (!String(paymentMethod || "").trim()) {
-    res.status(400);
-    throw new Error("Payment method is required");
-  }
-
-  if (idempotencyKey) {
-    const existingOrder = await Order.findOne({
-      user: req.user._id,
-      idempotencyKey,
-    });
-    if (existingOrder) {
-      return res.status(409).json({
-        message: "Duplicate order submission detected",
-        order: existingOrder,
-      });
+  if (giftNote !== undefined && (typeof giftNote !== "string" || giftNote.length > 500)) return res.status(400).json({ message: "Gift notes can contain up to 500 characters." });
+  const address = {};
+  for (const field of ["recipientName", "phone", "address", "city", "state", "postalCode", "country"]) {
+    const value = shippingAddress?.[field];
+    if (typeof value !== "string" || !value.trim() || value.length > 300) {
+      res.status(400);
+      throw new Error("Please complete the delivery contact and address.");
     }
+    address[field] = value.trim();
+  }
+  if (!/^[+0-9(). -]+$/.test(address.phone) || !/^\d{7,15}$/.test(address.phone.replace(/\D/g, ""))) {
+    res.status(400);
+    throw new Error("Enter a valid delivery phone number.");
+  }
+  if (paymentMethod !== "COD" && !(paymentMethod === "RazorpayTest" && sandboxPaymentsEnabled())) {
+    res.status(400);
+    throw new Error("This payment method is currently unavailable.");
   }
 
   // Validate and aggregate quantities per product ID
@@ -72,6 +66,18 @@ export const addOrderItems = asyncHandler(async (req, res, next) => {
 
     const productIdStr = String(rawProductId);
     qtyByProductId.set(productIdStr, (qtyByProductId.get(productIdStr) || 0) + qty);
+  }
+
+  const fingerprint = createHash("sha256").update(JSON.stringify([
+    [...qtyByProductId].sort(([a], [b]) => a.localeCompare(b)), address, paymentMethod, giftNote?.trim() || ""
+  ])).digest("hex");
+  const replyToRetry = (existing) => {
+    if (existing.checkoutFingerprint === fingerprint) return res.status(200).json(existing);
+    return res.status(409).json({ message: "This checkout attempt already belongs to another order." });
+  };
+  if (idempotencyKey) {
+    const existing = await Order.findOne({ user: req.user._id, idempotencyKey });
+    if (existing) return replyToRetry(existing);
   }
 
   const productIds = Array.from(qtyByProductId.keys());
@@ -119,13 +125,12 @@ export const addOrderItems = asyncHandler(async (req, res, next) => {
   const orderPayload = {
     user: req.user._id,
     orderItems: authoritativeOrderItems,
-    shippingAddress: {
-      address: String(shippingAddress.address).trim(),
-      city: String(shippingAddress.city).trim(),
-      postalCode: String(shippingAddress.postalCode).trim(),
-      country: String(shippingAddress.country).trim(),
-    },
-    paymentMethod: String(paymentMethod).trim(),
+    shippingAddress: address,
+    giftNote: giftNote?.trim() || undefined,
+    checkoutFingerprint: fingerprint,
+    notifications: orderNotices(paymentMethod, req.user.email),
+    fulfillmentStatus: "Placed",
+    paymentMethod,
     itemsPrice: itemsSubtotal,
     shippingPrice,
     totalPrice,
@@ -156,6 +161,10 @@ export const addOrderItems = asyncHandler(async (req, res, next) => {
       order = createdOrder;
     });
   } catch (err) {
+    if (isReplicaSetUnsupportedError(err) && process.env.NODE_ENV === "production") {
+      res.status(503);
+      throw new Error("Checkout requires a transactional database.");
+    }
     if (isReplicaSetUnsupportedError(err)) {
       // Fallback for standalone MongoDB instances without replica set support
       const deducted = [];
@@ -187,8 +196,8 @@ export const addOrderItems = asyncHandler(async (req, res, next) => {
         }
 
         if (fallbackErr?.code === 11000 && idempotencyKey) {
-          res.status(409);
-          throw new Error("Duplicate order submission detected");
+          const existing = await Order.findOne({ user: req.user._id, idempotencyKey });
+          if (existing) return replyToRetry(existing);
         }
         if (fallbackErr?.statusCode) {
           res.status(fallbackErr.statusCode);
@@ -197,8 +206,8 @@ export const addOrderItems = asyncHandler(async (req, res, next) => {
       }
     } else {
       if (err?.code === 11000 && idempotencyKey) {
-        res.status(409);
-        throw new Error("Duplicate order submission detected");
+        const existing = await Order.findOne({ user: req.user._id, idempotencyKey });
+        if (existing) return replyToRetry(existing);
       }
       if (err?.statusCode) {
         res.status(err.statusCode);
@@ -211,50 +220,7 @@ export const addOrderItems = asyncHandler(async (req, res, next) => {
 
   // ✅ Respond immediately — do NOT await email sending
   res.status(201).json(order);
-
-  // 🔥 Fire-and-forget: send confirmation email AFTER response
-  // This does NOT block the API response or affect it even if it fails
-  if (process.env.NODE_ENV !== "test") {
-    sendOrderConfirmationEmail(order, req.user).catch((err) => {
-      console.error("[Email] Order confirmation failed:", err.message);
-    });
-  }
 });
-
-/**
- * Sends an order confirmation email to the customer.
- * Fetches full user details (name + email) from the DB.
- * This is intentionally NOT awaited in the route handler.
- *
- * @param {Object} order   - Saved Mongoose order document
- * @param {Object} reqUser - Minimal user object from req.user (has _id)
- */
-async function sendOrderConfirmationEmail(order, reqUser) {
-  // req.user may not have email populated — fetch from DB to be safe
-  const user = await User.findById(reqUser._id).select("name email").lean();
-
-  if (!user?.email) {
-    console.warn("[Email] User email not found, skipping confirmation.");
-    return;
-  }
-
-  const html = orderConfirmationTemplate({
-    customerName: user.name,
-    orderId: order._id,
-    orderItems: order.orderItems,
-    itemsPrice: order.itemsPrice,
-    shippingPrice: order.shippingPrice,
-    totalPrice: order.totalPrice,
-    shippingAddress: order.shippingAddress,
-    paymentMethod: order.paymentMethod,
-  });
-
-  await sendEmail({
-    to: user.email,
-    subject: `Order Confirmed ✅ — Karigari #${String(order._id).slice(-8).toUpperCase()}`,
-    html,
-  });
-}
 
 export const getOrderById = asyncHandler(async (req, res, next) => {
   if (!mongoose.Types.ObjectId.isValid(req.params.id)) {

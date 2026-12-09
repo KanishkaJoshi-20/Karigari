@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState, useCallback } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion as Motion, AnimatePresence } from 'framer-motion'
 import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
 import { fetchProducts } from '../redux/slices/productSlice'
@@ -148,7 +148,7 @@ function ProductCard({ product, wishlistItems, onAddToCart, onToggleWishlist }) 
   const isWishlisted = wishlistItems?.some((i) => i._id === product._id)
 
   return (
-    <motion.div
+    <Motion.div
       variants={{ hidden: { opacity: 0, y: 20 }, visible: { opacity: 1, y: 0 } }}
       whileHover={{ y: -4 }}
       transition={{ duration: 0.2 }}
@@ -199,7 +199,7 @@ function ProductCard({ product, wishlistItems, onAddToCart, onToggleWishlist }) 
           </button>
         </div>
       </div>
-    </motion.div>
+    </Motion.div>
   )
 }
 
@@ -234,13 +234,14 @@ const GiftBuilder = () => {
   }
 
   const handleAddToCart = useCallback((product) => {
+    if (!product.countInStock) return toast.error("This product is out of stock");
     dispatch(addToCart({
       product: product._id,
       name: product.name,
       image: getImageUrl(product.image || product.images?.[0]?.url),
       price: product.price,
       qty: 1,
-      countInStock: product.countInStock || 10,
+      countInStock: product.countInStock ?? 0,
     }))
     toast.success('Added to cart!', { duration: 1000 })
   }, [dispatch])
@@ -332,7 +333,7 @@ const GiftBuilder = () => {
             <textarea
               className="w-full border-2 border-slate-200 focus:border-primary focus:outline-none rounded-xl px-4 py-3 min-h-[100px] text-sm text-slate-700 transition-colors resize-none"
               placeholder="Write a heartfelt message for your gift recipient…"
-              value={giftNote}
+              value={giftNote} maxLength={500}
               onChange={handleNoteChange}
             />
             <div className="flex items-center justify-between mt-2">
@@ -353,7 +354,7 @@ const GiftBuilder = () => {
 
         {/* Live Summary */}
         <AnimatePresence>
-          <motion.div
+          <Motion.div
             layout
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
@@ -373,7 +374,7 @@ const GiftBuilder = () => {
 
             {/* Tip */}
             <span className="ml-auto text-xs text-slate-500 italic hidden lg:inline">{tip}</span>
-          </motion.div>
+          </Motion.div>
         </AnimatePresence>
 
         {/* Recommendations */}
@@ -413,7 +414,7 @@ const GiftBuilder = () => {
               </button>
             </div>
           ) : (
-            <motion.div
+            <Motion.div
               initial="hidden"
               animate="visible"
               variants={{ hidden: {}, visible: { transition: { staggerChildren: 0.07 } } }}
@@ -428,7 +429,7 @@ const GiftBuilder = () => {
                   onToggleWishlist={handleToggleWishlist}
                 />
               ))}
-            </motion.div>
+            </Motion.div>
           )}
         </div>
 

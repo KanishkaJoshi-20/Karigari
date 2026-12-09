@@ -1,4 +1,6 @@
-import { useEffect } from "react";
+import { payTestOrder } from "../services/paymentService";
+import { toast } from "sonner";
+import { useEffect, useState } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
 import { useSelector, useDispatch } from "react-redux";
 import { getOrderDetails } from "../redux/slices/orderSlice";
@@ -8,6 +10,16 @@ const OrderDetailsPage = () => {
   const { id } = useParams();
   const dispatch = useDispatch();
   const navigate = useNavigate();
+  const [paying, setPaying] = useState(false);
+  async function pay() {
+    setPaying(true);
+    try {
+      const paid = await payTestOrder(id);
+      toast.info(paid ? "Test payment confirmed" : "Payment pending. You can return to this order.");
+      dispatch(getOrderDetails(id));
+    } catch (error) { toast.error(error.response?.data?.message || "Unable to confirm payment. Retry from this order."); }
+    finally { setPaying(false); }
+  }
 
   const { user } = useSelector((state) => state.auth);
   const { orderDetails: order, loading, error } = useSelector((state) => state.orders);
@@ -20,14 +32,6 @@ const OrderDetailsPage = () => {
     dispatch(getOrderDetails(id));
   }, [dispatch, id, user, navigate]);
 
-  if (loading || !order) {
-    return (
-      <div className="min-h-screen bg-gray-100 flex items-center justify-center">
-        <p className="text-gray-600 text-lg">Loading order details...</p>
-      </div>
-    );
-  }
-
   if (error) {
     return (
       <div className="min-h-screen bg-gray-100 flex items-center justify-center">
@@ -39,12 +43,15 @@ const OrderDetailsPage = () => {
     );
   }
 
-  const status = order.isDelivered
-    ? "Delivered"
-    : order.isPaid
-    ? "Processing"
-    : "Pending";
+  if (!user || loading || order?._id !== id) {
+    return (
+      <div className="min-h-screen bg-gray-100 flex items-center justify-center">
+        <p className="text-gray-600 text-lg">Loading order details...</p>
+      </div>
+    );
+  }
 
+  const status = order.isDelivered ? "Delivered" : order.fulfillmentStatus || "Placed";
   const statusColor = order.isDelivered
     ? "bg-green-100 text-green-700"
     : order.isPaid
@@ -59,7 +66,7 @@ const OrderDetailsPage = () => {
         <div className="flex justify-between items-start border-b pb-4 mb-6">
           <div>
             <h1 className="text-2xl font-semibold">Order Details</h1>
-            <p className="text-gray-600 mt-1">Order ID: #{order._id}</p>
+            <p className="text-gray-600 mt-1">Order ID: {order.orderReference || order._id}</p>
             <p className="text-gray-500 text-sm">
               {new Date(order.createdAt).toLocaleDateString("en-IN", {
                 year: "numeric", month: "long", day: "numeric"
@@ -76,6 +83,8 @@ const OrderDetailsPage = () => {
           {/* Payment Info */}
           <div>
             <h2 className="font-semibold text-lg mb-2">Payment Info</h2>
+            {order.paymentMethod === "RazorpayTest" && !order.isPaid && <button disabled={paying} className="rounded bg-black px-4 py-2 text-white" onClick={pay}>{paying ? "Checking payment..." : "Pay or resume test checkout"}</button>}
+            {order.paymentResult?.refundStatus && <p>{order.paymentResult.refundStatus} · Rs {(order.paymentResult.refundedAmount || 0) / 100} processed</p>}
             <p className="text-gray-700">
               <span className="font-medium">Method:</span> {order.paymentMethod}
             </p>
@@ -94,14 +103,17 @@ const OrderDetailsPage = () => {
           {/* Shipping Info */}
           <div>
             <h2 className="font-semibold text-lg mb-2">Shipping Info</h2>
+            <p>{order.shippingAddress?.recipientName}</p><p>{order.shippingAddress?.phone}</p>
             <p className="text-gray-700">
               <span className="font-medium">Address:</span>{" "}
               {order.shippingAddress?.address}
             </p>
             <p className="text-gray-700">
-              {order.shippingAddress?.city}, {order.shippingAddress?.postalCode},{" "}
+              {[order.shippingAddress?.city, order.shippingAddress?.state, order.shippingAddress?.postalCode].filter(Boolean).join(", ")},{" "}
               {order.shippingAddress?.country}
             </p>
+            {order.cancellationReason && <p>Cancellation reason: {order.cancellationReason}</p>}
+            {order.shipment?.trackingNumber && <p>Courier: {order.shipment.courier} · Tracking: {order.shipment.trackingNumber}</p>}
             {order.isDelivered && (
               <p className="text-green-600 mt-1 font-medium">
                 Delivered on {new Date(order.deliveredAt).toLocaleDateString()}
@@ -157,11 +169,11 @@ const OrderDetailsPage = () => {
             <div className="w-64 space-y-2 text-sm">
               <div className="flex justify-between">
                 <span className="text-gray-600">Subtotal</span>
-                <span>₹{order.itemsPrice || (order.totalPrice - 50)}</span>
+                <span>₹{order.itemsPrice ?? (order.totalPrice - (order.shippingPrice ?? 0))}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-gray-600">Shipping</span>
-                <span>₹{order.shippingPrice || 50}</span>
+                <span>₹{order.shippingPrice ?? 0}</span>
               </div>
               <div className="flex justify-between font-semibold text-lg border-t pt-2">
                 <span>Total</span>

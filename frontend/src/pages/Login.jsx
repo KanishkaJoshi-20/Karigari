@@ -93,6 +93,7 @@ const Login = () => {
           </div>
 
           {/* Google Login Button */}
+          <Link className="block py-2 text-sm underline" to="/recover">Forgot password?</Link>
           <GoogleLoginButton isLoading={loading} />
 
           <p className="text-center mt-4 text-gray-600">

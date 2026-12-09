@@ -1,4 +1,4 @@
-import { motion } from "framer-motion";
+import { motion as Motion } from "framer-motion";
 import { Link } from "react-router-dom";
 
 function Hero() {
@@ -13,7 +13,7 @@ function Hero() {
 
       {/* Overlay */}
       <div className="absolute inset-0 bg-black/55 flex items-center justify-center">
-        <motion.div
+        <Motion.div
           className="text-center text-white"
           initial="hidden"
           animate="visible"
@@ -27,7 +27,7 @@ function Hero() {
           }}
         >
           {/* Heading */}
-          <motion.h1
+          <Motion.h1
             variants={{
               hidden: { opacity: 0, y: 30 },
               visible: { opacity: 1, y: 0 },
@@ -36,10 +36,10 @@ function Hero() {
             className="text-4xl md:text-8xl font-bold tracking-tight uppercase"
           >
             Karigari
-          </motion.h1>
+          </Motion.h1>
 
           {/* Subtitle */}
-          <motion.p
+          <Motion.p
             variants={{
               hidden: { opacity: 0, y: 30 },
               visible: { opacity: 1, y: 0 },
@@ -48,10 +48,10 @@ function Hero() {
             className="mt-3 text-lg md:text-2xl tracking-tighter mb-6"
           >
             Handmade Crochet Creations
-          </motion.p>
+          </Motion.p>
 
           {/* Button */}
-          <motion.div
+          <Motion.div
             variants={{
               hidden: { opacity: 0, y: 30 },
               visible: { opacity: 1, y: 0 },
@@ -65,8 +65,8 @@ function Hero() {
             >
               Shop Now
             </Link>
-          </motion.div>
-        </motion.div>
+          </Motion.div>
+        </Motion.div>
       </div>
     </section>
   );

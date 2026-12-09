@@ -21,12 +21,16 @@ router.post("/", protect, asyncHandler(async (req, res, next) => {
   }
 
   const qty = Number(quantity);
-  if (Number.isNaN(qty) || qty < 1) {
+  if (!Number.isSafeInteger(qty) || qty < 1) {
     res.status(400);
     throw new Error("Quantity must be at least 1");
   }
 
   let cartItem = await Cart.findOne({ user: req.user._id, product: productId });
+  if ((cartItem?.quantity ?? 0) + qty > product.countInStock) {
+    res.status(400);
+    throw new Error("Requested quantity exceeds available stock");
+  }
   if (cartItem) {
     cartItem.quantity += qty;
     cartItem = await cartItem.save();

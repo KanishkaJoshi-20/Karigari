@@ -12,15 +12,16 @@ const MyOrders = () => {
   const { user } = useSelector((state) => state.auth);
   const { orders, myOrdersLoading, error } = useSelector((state) => state.orders);
 
+  const userId = user?._id;
   useEffect(() => {
-    if (!user) {
+    if (!userId) {
       navigate("/login");
       return;
     }
-    if (user?._id) {
+    if (userId) {
       dispatch(getMyOrders());
     }
-  }, [dispatch, user?._id, navigate]);
+  }, [dispatch, userId, navigate]);
 
   if (myOrdersLoading) {
     return (
@@ -75,14 +76,8 @@ const MyOrders = () => {
                   </div>
                   <div>
                     <p className="font-semibold text-slate-900 flex items-center gap-2">
-                      Order #{order._id.slice(-8)}
-                      {order.isDelivered ? (
-                        <span className="px-2 py-0.5 bg-green-50 text-green-600 text-[10px] font-bold rounded-full uppercase tracking-wider">Delivered</span>
-                      ) : order.isPaid ? (
-                        <span className="px-2 py-0.5 bg-blue-50 text-blue-600 text-[10px] font-bold rounded-full uppercase tracking-wider">Processing</span>
-                      ) : (
-                        <span className="px-2 py-0.5 bg-yellow-50 text-yellow-600 text-[10px] font-bold rounded-full uppercase tracking-wider">Pending</span>
-                      )}
+                      Order {order.orderReference || order._id}
+                      <span className="rounded bg-blue-50 px-2 py-1 text-xs text-blue-700">{order.isDelivered ? "Delivered" : order.fulfillmentStatus || "Placed"}</span>
                     </p>
                     <p className="text-sm text-slate-500 mt-1">
                       {new Date(order.createdAt).toLocaleDateString("en-US", { year: 'numeric', month: 'short', day: 'numeric' })} • {order.orderItems.length} item{order.orderItems.length !== 1 ? "s" : ""}

@@ -5,7 +5,7 @@ import jwt from "jsonwebtoken";
  * - Uses process.env.JWT_SECRET (validated at server startup).
  * - Token expires in 7 days.
  */
-const generateToken = (id) =>
-    jwt.sign({ id }, process.env.JWT_SECRET, { expiresIn: "7d" });
+const generateToken = (id, version = 0) =>
+    jwt.sign({ id, version }, process.env.JWT_SECRET, { expiresIn: "7d" });
 
 export default generateToken;

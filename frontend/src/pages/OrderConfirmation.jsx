@@ -1,11 +1,25 @@
+import { useEffect, useState } from "react";
+import axiosInstance from "../api/axiosConfig";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { CheckCircle, Package, ArrowRight, Mail, Sparkles } from "lucide-react";
+import { CheckCircle, Package, ArrowRight, Sparkles } from "lucide-react";
 
 const OrderConfirmation = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
-  const orderId = searchParams.get("orderId") || "12345";
+  const orderId = searchParams.get("orderId");
+  const [order, setOrder] = useState(null);
+  const [failedId, setFailedId] = useState(null);
+  useEffect(() => {
+    if (!orderId) return;
+    const controller = new AbortController();
+    axiosInstance.get("/orders/" + encodeURIComponent(orderId), { signal: controller.signal })
+      .then(({ data }) => { if (!controller.signal.aborted) setOrder(data); })
+      .catch(() => { if (!controller.signal.aborted) setFailedId(orderId); });
+    return () => controller.abort();
+  }, [orderId]);
+  if (!orderId || failedId === orderId) return <div className="p-8 text-center">Order unavailable. <button onClick={() => navigate("/my-orders")} className="underline">Open my orders</button></div>;
+  if (order?._id !== orderId) return <p className="p-8 text-center">Checking your order...</p>;
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-orange-50 via-rose-50 to-pink-50 p-4">
@@ -30,12 +44,12 @@ const OrderConfirmation = () => {
             <div className="flex items-center justify-center gap-2 mb-2">
               <Sparkles className="w-5 h-5 text-orange-500" />
               <h2 className="text-4xl font-bold bg-gradient-to-r from-orange-600 via-rose-600 to-pink-600 bg-clip-text text-transparent">
-                Order Confirmed!
+                Order Received
               </h2>
               <Sparkles className="w-5 h-5 text-pink-500" />
             </div>
             <p className="text-gray-600 text-base">
-              Thank you! Your order is on its way
+              You can check the latest status in your order details.
             </p>
           </div>
 
@@ -46,21 +60,8 @@ const OrderConfirmation = () => {
               <Package className="w-5 h-5 text-orange-500" />
             </div>
             <p className="font-bold text-3xl bg-gradient-to-r from-orange-600 to-pink-600 bg-clip-text text-transparent tracking-wide">
-              #{orderId}
+              {order.orderReference || orderId}
             </p>
-          </div>
-
-          {/* Email Confirmation */}
-          <div className="bg-gradient-to-r from-blue-50 to-cyan-50 border-l-4 border-blue-400 rounded-xl p-4 mb-6 shadow-sm">
-            <div className="flex items-start gap-3">
-              <Mail className="w-5 h-5 text-blue-500 mt-0.5 flex-shrink-0" />
-              <div className="text-sm">
-                <p className="font-semibold text-blue-900 mb-1">Confirmation Sent</p>
-                <p className="text-blue-700 leading-relaxed">
-                  Check your email for order details and tracking information
-                </p>
-              </div>
-            </div>
           </div>
 
           {/* Action Buttons */}
@@ -84,7 +85,7 @@ const OrderConfirmation = () => {
           {/* Footer */}
           <p className="text-center text-sm text-gray-500 mt-6">
             Need help?{" "}
-            <button className="text-rose-600 hover:text-rose-700 font-semibold underline underline-offset-2">
+            <button onClick={() => navigate("/contact")} className="text-rose-600 hover:text-rose-700 font-semibold underline underline-offset-2">
               Contact Support
             </button>
           </p>

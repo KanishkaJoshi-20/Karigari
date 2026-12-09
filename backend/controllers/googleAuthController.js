@@ -81,7 +81,7 @@ export const exchangeGoogleAuthCode = asyncHandler(async (req, res, next) => {
     throw new Error("Invalid or expired authentication code");
   }
 
-  res.json(userResponse(user, generateToken(user._id)));
+  res.json(userResponse(user, generateToken(user._id, user.tokenVersion)));
 });
 
 export const getUserFromGoogle = asyncHandler(async (req, res, next) => {
@@ -90,5 +90,5 @@ export const getUserFromGoogle = asyncHandler(async (req, res, next) => {
     throw new Error("Not authenticated");
   }
 
-  res.json(userResponse(req.user, generateToken(req.user._id)));
+  res.json(userResponse(req.user, generateToken(req.user._id, req.user.tokenVersion)));
 });

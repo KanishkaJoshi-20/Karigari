@@ -67,6 +67,7 @@ const orderSlice = createSlice({
   },
   extraReducers: (builder) => {
     builder
+      .addCase("auth/logout", () => initialState)
       // Create Order
       .addCase(createOrder.pending, (state) => {
         state.loading = true;
@@ -82,6 +83,7 @@ const orderSlice = createSlice({
       })
       // Get Order Details
       .addCase(getOrderDetails.pending, (state) => {
+        state.orderDetails = null;
         state.loading = true;
         state.error = null;
       })

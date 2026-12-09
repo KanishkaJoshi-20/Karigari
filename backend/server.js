@@ -8,6 +8,8 @@ import rateLimit from "express-rate-limit";
 import session from "express-session";
 import passport from "passport";
 import { configurePassport } from "./config/passport.js";
+import mongoose from "mongoose";
+import { startNoticeDelivery } from "./services/orderNotifications.js";
 import connectDB from "./config/db.js";
 import userRoutes from "./routes/userRoutes.js";
 import googleAuthRoutes from "./routes/googleAuthRoutes.js";
@@ -15,6 +17,8 @@ import productRoutes from "./routes/productRoutes.js";
 import cartRoutes from "./routes/cartRoutes.js";
 import wishlistRoutes from "./routes/wishlistRoutes.js";
 import checkoutRoutes from "./routes/checkoutRoutes.js";
+import { receiveWebhook, requireSandbox } from "./controllers/paymentController.js";
+import asyncHandler from "./middleware/asyncHandler.js";
 import paymentRoutes from "./routes/paymentRoutes.js";
 import uploadRoutes from "./routes/uploadRoutes.js";
 import adminRoutes from "./routes/adminRoutes.js";
@@ -36,7 +40,7 @@ for (const envVar of requiredEnvVars) {
 }
 
 if (process.env.NODE_ENV !== "test") {
-  connectDB();
+  await connectDB();
 }
 
 // Configure Passport
@@ -87,6 +91,8 @@ app.use("/api/users/login", loginLimiter);
 app.use("/api/users/register", loginLimiter);
 app.use("/api/admin/login", loginLimiter);
 
+app.post("/api/payment/webhook", requireSandbox, express.raw({ type: "application/json", limit: "256kb" }), asyncHandler(receiveWebhook));
+
 // Body size limits
 app.use(express.json({ limit: "10mb" }));
 app.use(express.urlencoded({ limit: "10mb", extended: true }));
@@ -117,6 +123,8 @@ app.use(
 // Passport middleware
 app.use(passport.initialize());
 app.use(passport.session());
+
+app.get("/ready", (_req, res) => res.sendStatus(mongoose.connection.readyState === 1 ? 200 : 503));
 
 // Routes
 app.use("/api/users", userRoutes);
@@ -170,6 +178,7 @@ app.use(errorHandler);
 
 const PORT = process.env.PORT || 5000;
 if (process.env.VERCEL !== "1" && process.env.NODE_ENV !== "test") {
+  startNoticeDelivery();
   app.listen(PORT, () => {
     console.log(`Server running on port ${PORT}`);
   });

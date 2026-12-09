@@ -1,7 +1,9 @@
 import { Search, X } from 'lucide-react';
 import React, { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 
 const SearchBar = () => {
+    const navigate = useNavigate();
     const[searchTerm, setSearchTerm] = useState('');
     const[isOpen, setIsOpen] = useState(false);
 
@@ -11,7 +13,7 @@ const SearchBar = () => {
 
     const handleSearch = (e) =>{
         e.preventDefault();
-        console.log('Search Term:', searchTerm);
+        navigate('/collections/all?keyword=' + encodeURIComponent(searchTerm.trim()));
         setIsOpen(false);
     }
   return (

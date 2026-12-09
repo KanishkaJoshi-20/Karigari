@@ -17,6 +17,9 @@ const orderItemSchema = new mongoose.Schema(
 
 const shippingAddressSchema = new mongoose.Schema(
   {
+    recipientName: String,
+    phone: String,
+    state: String,
     address: { type: String, required: true },
     city: { type: String, required: true },
     postalCode: { type: String, required: true },
@@ -69,10 +72,22 @@ const orderSchema = new mongoose.Schema(
       type: Date,
     },
     paymentResult: {
+      creationStartedAt: Date,
+      refundedAmount: Number,
+      refundStatus: String,
       razorpayOrderId: { type: String },
       razorpayPaymentId: { type: String },
       status: { type: String },
     },
+    fulfillmentStatus: { type: String, enum: ["Placed", "Confirmed", "Processing", "Ready to ship", "Shipped", "Delivered", "Cancelled"] },
+    cancellationReason: String,
+    shipment: { courier: String, trackingNumber: String },
+    notifications: [{
+      kind: String, status: String, recipient: String, stage: String, dueAt: Date,
+      attempts: { type: Number, default: 0 }, lease: String, firstAttemptAt: Date
+    }],
+    giftNote: String,
+    checkoutFingerprint: String,
     isDelivered: {
       type: Boolean,
       required: true,
@@ -97,6 +112,16 @@ orderSchema.index(
     partialFilterExpression: { idempotencyKey: { $type: "string" } },
   }
 );
+
+orderSchema.virtual("orderReference").get(function () {
+  return "KG-" + BigInt("0x" + this._id.toString()).toString(36).toUpperCase();
+});
+orderSchema.set("toJSON", { virtuals: true, transform(_doc, value) {
+  delete value.checkoutFingerprint;
+  delete value.idempotencyKey;
+  delete value.notifications;
+  return value;
+} });
 
 const Order = mongoose.model("Order", orderSchema);
 

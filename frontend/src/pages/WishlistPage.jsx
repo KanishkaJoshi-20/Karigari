@@ -1,7 +1,7 @@
 import React from 'react';
-import { useSelector, useDispatch } from 'react-redux';
+import { useSelector } from 'react-redux';
 import { Link } from 'react-router-dom';
-import { motion } from 'framer-motion';
+import { motion as Motion } from 'framer-motion';
 
 const WishlistPage = () => {
     const { wishlistItems, loading } = useSelector((state) => state.wishlist);
@@ -42,7 +42,7 @@ const WishlistPage = () => {
                     </Link>
                 </div>
             ) : (
-                <motion.div
+                <Motion.div
                     initial="hidden"
                     animate="visible"
                     variants={{
@@ -55,7 +55,7 @@ const WishlistPage = () => {
                     className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6"
                 >
                     {wishlistItems.map((product) => (
-                        <motion.div
+                        <Motion.div
                             key={product._id}
                             variants={{
                                 hidden: { opacity: 0, y: 20 },
@@ -84,9 +84,9 @@ const WishlistPage = () => {
                                     </div>
                                 </div>
                             </Link>
-                        </motion.div>
+                        </Motion.div>
                     ))}
-                </motion.div>
+                </Motion.div>
             )}
         </div>
     );

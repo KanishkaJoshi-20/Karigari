@@ -4,9 +4,10 @@ import { toast } from "sonner";
 import { useSelector, useDispatch } from "react-redux";
 import { createOrder } from "../../redux/slices/orderSlice";
 import { clearCart } from "../../redux/slices/cartSlice";
-import { updateUserProfile, getUserProfile } from "../../redux/slices/authSlice";
+import api from "../../api/axiosConfig";
+import { getUserProfile, updateUserProfile } from "../../redux/slices/authSlice";
 import { getImageUrl } from "../../utils/getImageUrl";
-import axiosInstance from "../../api/axiosConfig";
+
 
 const SHIPPING_COST = 50;
 const round2 = (num) => Math.round((Number(num) + Number.EPSILON) * 100) / 100;
@@ -21,7 +22,7 @@ const AddressForm = ({ shippingAddress, onChange, onSubmit, hasSavedAddress, onC
       <label className="block text-gray-700">Email</label>
       <input
         type="email"
-        name="email"
+        name="email" readOnly
         value={shippingAddress.email}
         onChange={onChange}
         className="w-full p-2 border rounded"
@@ -102,6 +103,9 @@ const AddressForm = ({ shippingAddress, onChange, onSubmit, hasSavedAddress, onC
       </div>
     </div>
 
+    <label className="block">State / region
+      <input name="state" required value={shippingAddress.state} onChange={onChange} className="w-full p-2 border rounded" />
+    </label>
     <div>
       <label className="block text-gray-700">Country</label>
       <input
@@ -153,7 +157,7 @@ const SavedAddressView = ({ shippingAddress, onEdit, onContinue }) => (
       </p>
       <p className="text-gray-600">{shippingAddress.address}</p>
       <p className="text-gray-600">
-        {shippingAddress.city}, {shippingAddress.postalCode}
+        {shippingAddress.city}, {shippingAddress.state} {shippingAddress.postalCode}
       </p>
       <p className="text-gray-600">{shippingAddress.country}</p>
       <p className="text-gray-500 text-sm">{shippingAddress.phone}</p>
@@ -172,7 +176,7 @@ const SavedAddressView = ({ shippingAddress, onEdit, onContinue }) => (
   </div>
 );
 
-const PaymentMethodView = ({ paymentMethod, onMethodChange, onBack, onContinue }) => (
+const PaymentMethodView = ({ sandboxPayments, paymentMethod, onMethodChange, onBack, onContinue }) => (
   <div>
     <h3 className="text-lg font-medium mb-4">Select Payment Method</h3>
     <div className="space-y-4">
@@ -197,26 +201,9 @@ const PaymentMethodView = ({ paymentMethod, onMethodChange, onBack, onContinue }
         </p>
       </label>
 
-      <label className="block border p-4 rounded cursor-not-allowed border-gray-200 opacity-60">
-        <div className="flex items-center gap-3">
-          <input
-            type="radio"
-            name="paymentMethod"
-            value="Card"
-            disabled
-            className="w-5 h-5"
-          />
-          <span className="font-medium flex items-center gap-2">
-            Credit / Debit Card{" "}
-            <span className="text-xs bg-gray-200 px-2 py-0.5 rounded text-gray-700 font-bold">
-              Coming Soon
-            </span>
-          </span>
-        </div>
-        <p className="text-gray-500 text-sm mt-2 ml-8">
-          Online payments will be available shortly.
-        </p>
-      </label>
+      {sandboxPayments && <label className="block rounded border p-4">
+        <input type="radio" checked={paymentMethod === "RazorpayTest"} onChange={() => onMethodChange("RazorpayTest")} /> Razorpay · Test Mode
+      </label>}
     </div>
 
     <div className="flex gap-4 mt-6">
@@ -251,7 +238,7 @@ const ReviewOrderView = ({ shippingAddress, paymentMethod, creatingOrder, loadin
       </div>
       <p className="text-gray-600 text-sm">
         {shippingAddress.firstName} {shippingAddress.lastName} <br />
-        {shippingAddress.address}, {shippingAddress.city}, {shippingAddress.postalCode}
+        {shippingAddress.address}, {shippingAddress.city}, {shippingAddress.state} {shippingAddress.postalCode}
       </p>
     </div>
 
@@ -302,18 +289,18 @@ const Checkout = () => {
   const [paymentMethod, setPaymentMethod] = useState("COD");
   const [loading, setLoading] = useState(false);
   const [isEditingAddress, setIsEditingAddress] = useState(false);
+  const [sandboxPayments, setSandboxPayments] = useState(false);
+  const [giftNote, setGiftNote] = useState(() => localStorage.getItem("karigari_gift_note") || "");
+  const [saveAddress, setSaveAddress] = useState(false);
   const isSubmittingRef = useRef(false);
-  const idempotencyKeyRef = useRef(
-    typeof crypto !== "undefined" && crypto.randomUUID
-      ? crypto.randomUUID()
-      : `${Date.now()}-${Math.random().toString(36).slice(2)}`
-  );
+  const loadedProfile = useRef(null);
   const [shippingAddress, setShippingAddress] = useState({
     email: "",
     firstName: "",
     lastName: "",
     address: "",
     city: "",
+    state: "",
     postalCode: "",
     country: "",
     phone: "",
@@ -326,30 +313,30 @@ const Checkout = () => {
       return;
     }
 
-    // Load Razorpay script
-    const script = document.createElement("script");
-    script.src = "https://checkout.razorpay.com/v1/checkout.js";
-    script.async = true;
-    document.body.appendChild(script);
   }, [user, navigate]);
 
   const userId = user?._id;
   useEffect(() => {
+    const controller = new AbortController();
     if (userId) {
+      api.get("/orders/options", { signal: controller.signal }).then(({ data }) => setSandboxPayments(data.sandboxPayments)).catch(() => {});
       dispatch(getUserProfile());
     }
+    return () => controller.abort();
   }, [dispatch, userId]);
 
   useEffect(() => {
-    if (!user) return;
-
+    if (!user || loadedProfile.current === user._id) return;
+    loadedProfile.current = user._id;
     const nameParts = (user.name || "").trim().split(/\s+/).filter(Boolean);
+    setIsEditingAddress(false);
     setShippingAddress({
       email: user.email || "",
       firstName: nameParts[0] || "",
       lastName: nameParts.slice(1).join(" ") || "",
       address: user.address || "",
       city: user.city || "",
+      state: user.state || "",
       postalCode: user.postalCode || "",
       country: user.country || "",
       phone: user.phone || "",
@@ -369,20 +356,16 @@ const Checkout = () => {
   const total = round2(subtotal + SHIPPING_COST);
 
   const hasSavedAddress = Boolean(
-    shippingAddress.address &&
+    shippingAddress.firstName && shippingAddress.state && shippingAddress.address &&
       shippingAddress.city &&
       shippingAddress.postalCode &&
       shippingAddress.country &&
       shippingAddress.phone
   );
 
-  useEffect(() => {
-    if (!user) return;
-    setIsEditingAddress(!hasSavedAddress);
-  }, [user, hasSavedAddress]);
-
   const handleChange = (e) => {
     const { name, value } = e.target;
+    setIsEditingAddress(true);
     setShippingAddress((prev) => ({ ...prev, [name]: value }));
   };
 
@@ -394,7 +377,7 @@ const Checkout = () => {
     }
 
     if (isEditingAddress || !hasSavedAddress) {
-      const requiredFields = ["address", "city", "postalCode", "country", "phone"];
+      const requiredFields = ["firstName", "address", "city", "state", "postalCode", "country", "phone"];
       const missingField = requiredFields.find(
         (field) => !String(shippingAddress[field] || "").trim()
       );
@@ -404,22 +387,13 @@ const Checkout = () => {
         return;
       }
 
-      try {
-        await dispatch(
-          updateUserProfile({
-            phone: shippingAddress.phone,
-            address: shippingAddress.address,
-            city: shippingAddress.city,
-            postalCode: shippingAddress.postalCode,
-            country: shippingAddress.country,
-          })
-        ).unwrap();
-        setIsEditingAddress(false);
-      } catch (error) {
-        console.error("Profile update failed during checkout:", error);
-        toast.error("Could not save address to profile, continuing with order");
-      }
     }
+    if (saveAddress) {
+      const { phone, address, city, state, postalCode, country } = shippingAddress;
+      try { await dispatch(updateUserProfile({ phone, address, city, state, postalCode, country })).unwrap(); }
+      catch { toast.error("Could not save the profile address. Your delivery details are still available for this order."); }
+    }
+    setIsEditingAddress(false);
     setStep(2);
   };
 
@@ -441,62 +415,32 @@ const Checkout = () => {
 
       const orderData = {
         orderItems: sanitizedOrderItems,
+        giftNote,
         shippingAddress: {
+          recipientName: [shippingAddress.firstName, shippingAddress.lastName].filter(Boolean).join(" ").trim(),
+          state: shippingAddress.state,
+          phone: shippingAddress.phone,
           address: shippingAddress.address,
           city: shippingAddress.city,
           postalCode: shippingAddress.postalCode,
           country: shippingAddress.country,
         },
         paymentMethod,
-        idempotencyKey: idempotencyKeyRef.current,
+
       };
 
+      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify([user._id, orderData])));
+      const attempt = "checkout:" + Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2, "0")).join("");
+      const key = sessionStorage.getItem(attempt) || crypto.randomUUID();
+      sessionStorage.setItem(attempt, key);
+      orderData.idempotencyKey = key;
       const order = await dispatch(createOrder(orderData)).unwrap();
 
-      if (paymentMethod === "COD") {
-        dispatch(clearCart());
-        toast.success("Order placed successfully!");
-        navigate(`/order-confirmation?orderId=${order._id}`);
-        return;
-      }
-
-      const paymentRes = await axiosInstance.post("/payment/create-razorpay-order", {
-        orderId: order._id,
-        amount: total,
-      });
-
-      const { razorpayOrderId, razorpayKeyId } = paymentRes.data;
-
-      const options = {
-        key: razorpayKeyId,
-        amount: total * 100,
-        currency: "INR",
-        name: "Karigari",
-        description: `Order ${order._id}`,
-        order_id: razorpayOrderId,
-        handler: async (response) => {
-          try {
-            await axiosInstance.post("/payment/verify-payment", {
-              razorpayOrderId,
-              razorpayPaymentId: response.razorpay_payment_id,
-              razorpaySignature: response.razorpay_signature,
-              orderId: order._id,
-            });
-            dispatch(clearCart());
-            toast.success("Payment successful!");
-            navigate(`/order-confirmation?orderId=${order._id}`);
-          } catch {
-            toast.error("Payment verification failed");
-          }
-        },
-        prefill: {
-          email: user.email,
-          contact: user.phone,
-        },
-      };
-
-      const razorpay = new window.Razorpay(options);
-      razorpay.open();
+      sessionStorage.removeItem(attempt);
+      localStorage.removeItem("karigari_gift_note");
+      dispatch(clearCart());
+      toast.success("Order placed successfully!");
+      navigate(paymentMethod === "RazorpayTest" ? `/order/${order._id}` : `/order-confirmation?orderId=${order._id}`);
     } catch (error) {
       console.error("Order error:", error);
       const message = typeof error === "string" ? error : (error?.message || error?.data?.message || "Failed to place order");
@@ -541,8 +485,11 @@ const Checkout = () => {
             />
           ))}
 
+          {step === 1 && <label className="mt-3 block"><input type="checkbox" checked={saveAddress} onChange={e=>setSaveAddress(e.target.checked)} /> Save delivery address to my profile</label>}
+
           {step === 2 && (
             <PaymentMethodView
+              sandboxPayments={sandboxPayments}
               paymentMethod={paymentMethod}
               onMethodChange={setPaymentMethod}
               onBack={() => setStep(1)}
@@ -550,6 +497,8 @@ const Checkout = () => {
             />
           )}
 
+          {step === 3 && giftNote && <label className="mb-4 block">Gift note
+            <textarea maxLength={500} className="block w-full border p-2" value={giftNote} onChange={e=>setGiftNote(e.target.value)} /></label>}
           {step === 3 && (
             <ReviewOrderView
               shippingAddress={shippingAddress}

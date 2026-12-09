@@ -94,7 +94,7 @@ const AdminProductsPage = () => {
   };
 
   const handleDelete = async (id) => {
-    console.log("Delete clicked for product:", id);
+    if (!window.confirm("Delete this product from the catalog?")) return;
     try {
       await dispatch(deleteProduct(id)).unwrap();
       toast.success("Product deleted");
@@ -128,11 +128,11 @@ const AdminProductsPage = () => {
             <div className="grid grid-cols-2 gap-3 mb-3">
               <div>
                 <label className="block mb-1 text-sm font-medium">Price (₹)</label>
-                <input required type="number" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} className="w-full border p-2 rounded" />
+                <input required type="number" min="0" step="0.01" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} className="w-full border p-2 rounded" />
               </div>
               <div>
                 <label className="block mb-1 text-sm font-medium">Stock</label>
-                <input required type="number" value={form.countInStock} onChange={(e) => setForm({ ...form, countInStock: e.target.value })} className="w-full border p-2 rounded" />
+                <input required type="number" min="0" step="1" value={form.countInStock} onChange={(e) => setForm({ ...form, countInStock: e.target.value })} className="w-full border p-2 rounded" />
               </div>
             </div>
 
@@ -196,8 +196,8 @@ const AdminProductsPage = () => {
                   <td className="px-4 py-3">{p.countInStock}</td>
                   <td className="px-4 py-3 text-sm text-gray-600">{p.category}</td>
                   <td className="px-4 py-3 text-right space-x-3">
-                    <button onClick={() => openEdit(p)} className="text-blue-600 hover:text-blue-800"><FaEdit /></button>
-                    <button onClick={() => handleDelete(p._id)} className="text-red-600 hover:text-red-800"><FaTrash /></button>
+                    <button aria-label={`Edit ${p.name}`} onClick={() => openEdit(p)} className="text-blue-600 hover:text-blue-800"><FaEdit /></button>
+                    <button aria-label={`Delete ${p.name}`} onClick={() => handleDelete(p._id)} className="text-red-600 hover:text-red-800"><FaTrash /></button>
                   </td>
                 </tr>
               ))}

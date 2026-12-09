@@ -1,9 +1,9 @@
+import { readStored } from "../../utils/readStored";
 import { createSlice } from "@reduxjs/toolkit";
 import { logout } from "./authSlice";
 
-const cartItemsFromStorage = localStorage.getItem("cartItems")
-  ? JSON.parse(localStorage.getItem("cartItems"))
-  : [];
+const storedCart = readStored("cartItems", []);
+const cartItemsFromStorage = Array.isArray(storedCart) ? storedCart.filter(item => item?.product) : [];
 
 const initialState = {
   cartItems: cartItemsFromStorage,
@@ -19,6 +19,7 @@ const cartSlice = createSlice({
       const item = action.payload;
       const existItem = state.cartItems.find((x) => x.product === item.product); // product corresponds to product ID
 
+      if (!Number.isSafeInteger(item.qty) || item.qty < 1 || item.qty > item.countInStock) return;
       if (existItem) {
         state.cartItems = state.cartItems.map((x) =>
           x.product === existItem.product ? item : x

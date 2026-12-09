@@ -1,9 +1,10 @@
+import { apiOrigin } from "../api/apiOrigin";
 import axiosInstance from "../api/axiosConfig";
 
 export const googleAuthService = {
   // Initiate Google login
   initiateGoogleLogin: () => {
-    const apiUrl = import.meta.env.VITE_API_URL || "http://localhost:5000";
+    const apiUrl = apiOrigin;
     window.location.href = `${apiUrl}/api/auth/google`;
   },
 

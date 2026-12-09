@@ -1,3 +1,4 @@
+const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 /**
  * Generates a clean, professional HTML email for order confirmation.
  *
@@ -27,7 +28,7 @@ const orderConfirmationTemplate = ({
       (item) => `
         <tr>
           <td style="padding: 12px 16px; border-bottom: 1px solid #f0e6e0; font-size: 14px; color: #333;">
-            ${item.name}
+            ${escapeHtml(item.name)}
           </td>
           <td style="padding: 12px 16px; border-bottom: 1px solid #f0e6e0; font-size: 14px; color: #333; text-align: center;">
             ${item.qty}
@@ -41,7 +42,7 @@ const orderConfirmationTemplate = ({
     .join("");
 
   const { address, city, postalCode, country } = shippingAddress;
-  const shortOrderId = String(orderId).slice(-8).toUpperCase();
+  const shortOrderId = String(orderId);
 
   return `
 <!DOCTYPE html>
@@ -79,7 +80,7 @@ const orderConfirmationTemplate = ({
 
               <!-- Greeting -->
               <p style="margin: 0 0 8px; font-size: 22px; font-weight: 700; color: #2d2d2d;">
-                Thank you, ${customerName}! 🎉
+                Thank you, ${escapeHtml(customerName)}! 🎉
               </p>
               <p style="margin: 0 0 28px; font-size: 15px; color: #666; line-height: 1.6;">
                 Your order has been placed successfully. We'll get it packed with love and ship it to you soon!
@@ -139,16 +140,16 @@ const orderConfirmationTemplate = ({
                     <div style="background: #fdf8f5; border-radius: 8px; padding: 16px;">
                       <p style="margin: 0 0 8px; font-size: 12px; font-weight: 700; color: #8b5e3c; text-transform: uppercase; letter-spacing: 0.5px;">📦 Shipping To</p>
                       <p style="margin: 0; font-size: 13px; color: #444; line-height: 1.6;">
-                        ${address}<br/>
-                        ${city}, ${postalCode}<br/>
-                        ${country}
+                        ${escapeHtml(address)}<br/>
+                        ${escapeHtml(city)}, ${escapeHtml(postalCode)}<br/>
+                        ${escapeHtml(country)}
                       </p>
                     </div>
                   </td>
                   <td width="50%" style="vertical-align: top; padding-left: 12px;">
                     <div style="background: #fdf8f5; border-radius: 8px; padding: 16px;">
                       <p style="margin: 0 0 8px; font-size: 12px; font-weight: 700; color: #8b5e3c; text-transform: uppercase; letter-spacing: 0.5px;">💳 Payment</p>
-                      <p style="margin: 0; font-size: 13px; color: #444; line-height: 1.6;">${paymentMethod}</p>
+                      <p style="margin: 0; font-size: 13px; color: #444; line-height: 1.6;">${escapeHtml(paymentMethod)}</p>
                     </div>
                   </td>
                 </tr>

@@ -18,13 +18,20 @@ export const getProducts = asyncHandler(async (req, res, next) => {
   const filter = {};
 
   if (keyword) {
+    if (typeof keyword !== "string" || keyword.length > 120) return res.status(400).json({ message: "Invalid search term" });
     filter.name = {
-      $regex: keyword,
+      $regex: keyword.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
       $options: "i",
     };
   }
 
+  if (req.query.maxPrice !== undefined) {
+    const max = Number(req.query.maxPrice);
+    if (!Number.isFinite(max) || max < 0) return res.status(400).json({ message: "Invalid maximum price" });
+    filter.price = { $lte: max };
+  }
   if (category) {
+    if (typeof category !== "string") return res.status(400).json({ message: "Invalid category" });
     filter.category = category;
   }
 

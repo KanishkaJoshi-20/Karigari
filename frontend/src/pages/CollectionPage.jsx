@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { fetchProducts } from "../redux/slices/productSlice";
-import { motion } from "framer-motion";
+import { motion as Motion } from "framer-motion";
 import { addToCart } from "../redux/slices/cartSlice";
 import { toggleWishlist } from "../redux/slices/wishlistSlice";
 import { toast } from "sonner";
 import { FaFilter, FaTimes } from "react-icons/fa";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams, useLocation } from "react-router-dom";
 import { getImageUrl } from "../utils/getImageUrl";
 import Pagination from "../components/Common/Pagination";
 
@@ -38,49 +38,42 @@ const SORT_OPTIONS = [
 
 const CollectionPage = () => {
   const dispatch = useDispatch();
-  const { products, loading, error, currentPage = 1, totalPages = 1 } = useSelector((state) => state.products);
+  const { products, loading, error, totalPages = 1 } = useSelector((state) => state.products);
   const { wishlistItems } = useSelector((state) => state.wishlist);
 
-  const [selectedCategory, setSelectedCategory] = useState("All");
+  const { collection } = useParams();
+  const [selectedCategory, setSelectedCategory] = useState(() => COLLECTIONS.find(c => c.toLowerCase() === collection?.toLowerCase()) || "All");
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [priceRange, setPriceRange] = useState([0, 5000]);
   const [sortBy, setSortBy] = useState("newest");
   const [currentPageLocal, setCurrentPageLocal] = useState(1);
   const sidebarRef = useRef(null);
 
-  const { collection } = useParams();
+  const [searchParams] = useSearchParams();
+  const keyword = searchParams.get("keyword") || "";
 
   useEffect(() => {
     dispatch(fetchProducts({
       page: currentPageLocal,
       limit: 12,
-      sort: sortBy,
+      sort: sortBy, keyword, maxPrice: priceRange[1],
       category: selectedCategory === "All" || selectedCategory === "Wishlist" ? "" : selectedCategory
     }));
-  }, [dispatch, selectedCategory, sortBy, currentPageLocal]);
-
-  useEffect(() => {
-    if (collection) {
-      const validCategory = COLLECTIONS.find(
-        (c) => c.toLowerCase() === collection.toLowerCase()
-      );
-      setSelectedCategory(validCategory || "All");
-      setCurrentPageLocal(1);
-    }
-  }, [collection]);
+  }, [dispatch, selectedCategory, sortBy, currentPageLocal, keyword, priceRange]);
 
   const toggleSidebar = () => {
     setIsSidebarOpen(!isSidebarOpen);
   };
 
   const handleAddToCart = (product) => {
+    if (!product.countInStock) return toast.error("This product is out of stock");
     dispatch(addToCart({
       product: product._id,
       name: product.name,
       image: getImageUrl(product.image || product.images?.[0]?.url),
       price: product.price,
       qty: 1,
-      countInStock: product.countInStock || 10
+      countInStock: product.countInStock ?? 0
     }));
     toast.success('Product Added To Cart', { duration: 1000 });
   };
@@ -88,6 +81,7 @@ const CollectionPage = () => {
   const handlePriceChange = (e) => {
     const value = parseInt(e.target.value);
     setPriceRange([priceRange[0], value]);
+    setCurrentPageLocal(1);
   };
 
   const handleSortChange = (e) => {
@@ -267,7 +261,7 @@ const CollectionPage = () => {
         ) : (
           <>
             {/* Products Grid */}
-            <motion.div
+            <Motion.div
               initial="hidden"
               animate="visible"
               variants={{
@@ -277,7 +271,7 @@ const CollectionPage = () => {
               className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 lg:gap-6 mb-8"
             >
               {filteredProducts.map((product) => (
-                <motion.div
+                <Motion.div
                   key={product._id}
                   variants={{
                     hidden: { opacity: 0, y: 20 },
@@ -344,9 +338,9 @@ const CollectionPage = () => {
                       </button>
                     </div>
                   </div>
-                </motion.div>
+                </Motion.div>
               ))}
-            </motion.div>
+            </Motion.div>
 
             {/* Pagination */}
             {!selectedCategory.includes("Wishlist") && filteredProducts.length > 0 && (
@@ -364,4 +358,7 @@ const CollectionPage = () => {
   );
 };
 
-export default CollectionPage;
+export default function CollectionRoute() {
+  const location = useLocation();
+  return <CollectionPage key={location.key} />;
+};

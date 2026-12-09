@@ -7,9 +7,16 @@ export const fetchAdminProducts = createAsyncThunk(
   "admin/fetchProducts",
   async (_, { rejectWithValue }) => {
     try {
-      // Pass a high limit for admin so we get all products
-      const { data } = await axiosInstance.get("/products?limit=1000");
-      return data.products || data;
+      const products = [];
+      let page = 1;
+      let totalPages;
+      do {
+        const { data } = await axiosInstance.get("/products", { params: { limit: 50, page } });
+        products.push(...data.products);
+        totalPages = data.totalPages;
+        page += 1;
+      } while (page <= totalPages);
+      return products;
     } catch (err) {
       return rejectWithValue(getErrorMessage(err));
     }
@@ -121,6 +128,7 @@ const adminSlice = createSlice({
   },
   extraReducers: (builder) => {
     builder
+      .addCase("auth/logout", () => ({ products: [], orders: [], users: [], loading: false, error: null }))
       .addCase(fetchAdminProducts.pending, (state) => {
         state.loading = true;
         state.error = null;

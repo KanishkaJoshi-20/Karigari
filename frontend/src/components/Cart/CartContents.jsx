@@ -12,7 +12,7 @@ const CartContents = () => {
     };
 
     const updateQuantity = (product, newQty) => {
-        if (newQty < 1) return;
+        if (newQty < 1 || newQty > product.countInStock) return;
         dispatch(addToCart({ ...product, qty: newQty }));
     };
 

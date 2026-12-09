@@ -13,8 +13,8 @@ const features = [
   },
   {
     icon: <HiTruck className="text-2xl" />,
-    title: "Free Shipping",
-    desc: "Free delivery on all orders above ₹1000 across India.",
+    title: "Shipping",
+    desc: "Shipping charges are shown at checkout.",
   },
   {
     icon: <HiSparkles className="text-2xl" />,

@@ -1,10 +1,26 @@
-import { v2 as cloudinary } from "cloudinary";
+import { createHash } from "node:crypto";
 import "./env.js";
 
-cloudinary.config({
-  cloud_name: process.env.CLOUDINARY_CLOUD_NAME,
-  api_key: process.env.CLOUDINARY_API_KEY,
-  api_secret: process.env.CLOUDINARY_API_SECRET,
-});
-
-export default cloudinary;
+// Only server-defined parameters are signed. Uploaded filenames are never used as paths.
+export async function uploadProductImage(file, transport = fetch) {
+  const { CLOUDINARY_CLOUD_NAME: cloud, CLOUDINARY_API_KEY: key, CLOUDINARY_API_SECRET: secret } = process.env;
+  if (!cloud || !key || !secret) throw new Error("Image storage is not configured");
+  const parameters = { allowed_formats: "jpg,jpeg,png,webp,gif", folder: "karigari-products",
+    timestamp: String(Math.floor(Date.now() / 1000)), transformation: "c_limit,h_1000,w_1000" };
+  const body = new FormData();
+  const signed = Object.keys(parameters).sort().map(name => name + "=" + parameters[name]).join("&");
+  const signature = createHash("sha256").update(signed + secret).digest("hex");
+  for (const [name, value] of Object.entries(parameters)) body.append(name, value);
+  body.append("api_key", key);
+  body.append("signature", signature);
+  body.append("file", new Blob([file.buffer], { type: file.mimetype }), "product-image");
+  const response = await transport(`https://api.cloudinary.com/v1_1/${encodeURIComponent(cloud)}/image/upload`,
+    { method: "POST", body, signal: AbortSignal.timeout(30000), redirect: "error" });
+  if (!response.ok) throw new Error("Image storage rejected the upload");
+  const data = await response.json();
+  if (data.resource_type !== "image" || !["jpg", "jpeg", "png", "webp", "gif"].includes(data.format) ||
+      typeof data.secure_url !== "string" || new URL(data.secure_url).protocol !== "https:") {
+    throw new Error("Image storage returned an invalid image");
+  }
+  return data.secure_url;
+}

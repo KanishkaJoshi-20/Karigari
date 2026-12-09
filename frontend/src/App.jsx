@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react'
+import React, { Suspense, lazy, useEffect } from 'react'
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
 import { useDispatch, useSelector } from 'react-redux'
 import { fetchWishlist } from './redux/slices/wishlistSlice'
@@ -7,6 +7,7 @@ import Home from './pages/Home'
 import { Toaster, toast } from 'sonner'
 import { logout } from './redux/slices/authSlice'
 import { clearCart } from './redux/slices/cartSlice'
+import Recover from "./pages/Recover";
 import Login from './pages/Login'
 import Register from './pages/Register'
 import Profile from './pages/Profile'
@@ -17,13 +18,13 @@ import Checkout from './components/Cart/Checkout'
 import OrderConfirmation from './pages/OrderConfirmation'
 import OrderDetailPage from './pages/OrderDetailPage'
 import MyOrders from './pages/MyOrderPage'
-import AdminLayout from './components/Admin/AdminLayout'
-import AdminHomePage from './pages/AdminHomePage'
-import AdminProductsPage from './pages/AdminProductsPage'
-import AdminOrdersPage from './pages/AdminOrdersPage'
-import AdminUsersPage from './pages/AdminUsersPage'
-import CustomCrochet from './pages/CustomCrochet'
-import GiftBuilder from './pages/GiftBuilder'
+const AdminLayout = lazy(() => import('./components/Admin/AdminLayout'));
+const AdminHomePage = lazy(() => import('./pages/AdminHomePage'));
+const AdminProductsPage = lazy(() => import('./pages/AdminProductsPage'));
+const AdminOrdersPage = lazy(() => import('./pages/AdminOrdersPage'));
+const AdminUsersPage = lazy(() => import('./pages/AdminUsersPage'));
+const CustomCrochet = lazy(() => import('./pages/CustomCrochet'));
+const GiftBuilder = lazy(() => import('./pages/GiftBuilder'));
 import AboutUs from './pages/AboutUs'
 import ContactUs from './pages/ContactUs'
 import AuthSuccess from './pages/AuthSuccess'
@@ -56,10 +57,12 @@ function App() {
     <ErrorBoundary>
       <BrowserRouter>
         <Toaster position="top-right" />
+      <Suspense fallback={<p className="p-6">Loading page...</p>}>
       <Routes>
         <Route path='/' element={<UserLayout />}>
           <Route index element={<Home />} />
           <Route path="/login" element={<Login />} />
+          <Route path="/recover" element={<Recover />} />
           <Route path="/register" element={<Register />} />
           <Route path="/auth-success" element={<AuthSuccess />} />
           <Route path="/profile" element={<Profile />} />
@@ -81,7 +84,9 @@ function App() {
           <Route path="orders" element={<AdminOrdersPage />} />
           <Route path="users" element={<AdminUsersPage />} />
         </Route>
+        <Route path="*" element={<div className="p-8">Page not found. <a className="underline" href="/">Return to the shop</a></div>} />
       </Routes>
+      </Suspense>
     </BrowserRouter>
     </ErrorBoundary>
   )

@@ -15,14 +15,13 @@ const protect = async (req, res, next) => {
 
       req.user = await User.findById(decoded.id).select("-password");
 
-      if (!req.user) {
+      if (!req.user || (decoded.version ?? 0) !== (req.user.tokenVersion ?? 0)) {
         res.status(401);
         return next(new Error("Not authorized, user not found"));
       }
 
       return next();
-    } catch (error) {
-      console.error(error);
+    } catch {
       res.status(401);
       return next(new Error("Not authorized, token failed"));
     }

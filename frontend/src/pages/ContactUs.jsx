@@ -1,22 +1,8 @@
-import { useState } from "react";
+
 import { FaEnvelope, FaPhone, FaMapMarkerAlt, FaInstagram } from "react-icons/fa";
-import { toast } from "sonner";
+
 
 const ContactUs = () => {
-  const [form, setForm] = useState({ name: "", email: "", message: "" });
-  const [sending, setSending] = useState(false);
-
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    setSending(true);
-    // Simulate sending
-    setTimeout(() => {
-      setSending(false);
-      toast.success("Message sent! We'll get back to you soon.");
-      setForm({ name: "", email: "", message: "" });
-    }, 1000);
-  };
-
   return (
     <div className="min-h-screen">
       {/* Hero */}
@@ -31,48 +17,8 @@ const ContactUs = () => {
         {/* Contact Form */}
         <div>
           <h2 className="text-2xl font-bold mb-6">Send a Message</h2>
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-              <label className="block text-sm font-medium mb-1">Name</label>
-              <input
-                type="text"
-                required
-                value={form.name}
-                onChange={(e) => setForm({ ...form, name: e.target.value })}
-                className="w-full border p-3 rounded"
-                placeholder="Your name"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium mb-1">Email</label>
-              <input
-                type="email"
-                required
-                value={form.email}
-                onChange={(e) => setForm({ ...form, email: e.target.value })}
-                className="w-full border p-3 rounded"
-                placeholder="your@email.com"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium mb-1">Message</label>
-              <textarea
-                required
-                rows="5"
-                value={form.message}
-                onChange={(e) => setForm({ ...form, message: e.target.value })}
-                className="w-full border p-3 rounded"
-                placeholder="Tell us about your custom request or question..."
-              />
-            </div>
-            <button
-              type="submit"
-              disabled={sending}
-              className="w-full bg-black text-white py-3 rounded hover:bg-gray-800 transition disabled:opacity-50"
-            >
-              {sending ? "Sending..." : "Send Message"}
-            </button>
-          </form>
+          <p className="text-gray-600">For product questions and custom crochet enquiries, contact the shop on Instagram.</p>
+          <a className="mt-4 inline-block rounded bg-black px-4 py-2 text-white" href="https://www.instagram.com/karigari.crochet/" target="_blank" rel="noreferrer">Message Karigari</a>
         </div>
 
         {/* Contact Info */}

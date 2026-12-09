@@ -1,10 +1,9 @@
 import axios from "axios";
 
-// Default base URL for API
-const API_URL = import.meta.env.VITE_API_URL || "https://karigari-1.onrender.com";
+import { apiOrigin } from "./apiOrigin";
 
 const axiosInstance = axios.create({
-  baseURL: API_URL + "/api",
+  baseURL: apiOrigin + "/api",
   headers: {
     "Content-Type": "application/json",
   },
@@ -39,6 +38,10 @@ axiosInstance.interceptors.request.use(
 axiosInstance.interceptors.response.use(
   (response) => response,
   (error) => {
+    const fieldErrors = error.response?.data?.errors;
+    if (Array.isArray(fieldErrors) && !error.response.data.message) {
+      error.response.data.message = fieldErrors.map(e => e.message).join(" ");
+    }
     const hadAuthHeader = Boolean(error.config?.headers?.Authorization);
     if (error.response && error.response.status === 401 && hadAuthHeader) {
       localStorage.removeItem("userToken");
