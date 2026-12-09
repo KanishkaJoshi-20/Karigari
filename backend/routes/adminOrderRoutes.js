@@ -1,7 +1,10 @@
 import mongoose from "mongoose";
 import Product from "../models/product.js";
 import express from "express";
-import { notice } from "../services/orderNotifications.js";
+import { notice, mailDeliveryActive } from "../services/orderNotifications.js";
+import { releaseExpiredReservations } from "../services/reservationService.js";
+import { reconcileOrderWithGateway } from "../controllers/paymentController.js";
+import { sandboxPaymentsEnabled } from "../services/razorpayServices.js";
 import Order from "../models/order.js";
 import { admin, protect } from "../middleware/authMiddleware.js";
 import asyncHandler from "../middleware/asyncHandler.js";
@@ -11,6 +14,7 @@ const router = express.Router();
 router.use(protect, admin);
 
 router.get("/", asyncHandler(async (req, res, next) => {
+  await releaseExpiredReservations();
   const orders = await Order.find({})
     .populate("user", "id name email")
     .sort({ createdAt: -1 });
@@ -40,8 +44,12 @@ const advanceOrder = asyncHandler(async (req, res) => {
   }
   if (next === "Delivered") Object.assign(update, { isDelivered: true, deliveredAt: new Date() });
   const changes = { $set: update };
-  if (order.paymentMethod === "COD") {
-    const recipient = order.notifications.find(n => n.kind === "customer")?.recipient;
+  if (mailDeliveryActive()) {
+    let recipient = order.notifications.find(n => n.kind === "customer")?.recipient;
+    if (!recipient && order.user) {
+      const populated = await order.populate("user", "email");
+      recipient = populated.user?.email;
+    }
     if (recipient) changes.$push = { notifications: notice("customer", recipient, next) };
   }
   const updated = await Order.findOneAndUpdate(
@@ -63,7 +71,71 @@ router.put("/:id/collection", asyncHandler(async (req, res) => {
   res.json(order);
 }));
 
-// Owner-approved pre-dispatch COD cancellations restore the stock in the same transaction.
+const isReplicaSetUnsupportedError = (err) =>
+  err?.code === 20 ||
+  err?.codeName === "IllegalOperation" ||
+  String(err?.message || "").toLowerCase().includes("replica set");
+
+async function executeCancellation(orderId, reason, session) {
+  const opts = session ? { session } : {};
+  const existing = await Order.findById(orderId, null, opts);
+  if (!existing) {
+    const err = new Error("Order not found");
+    err.statusCode = 404;
+    throw err;
+  }
+  if (existing.fulfillmentStatus === "Cancelled") return existing;
+
+  const isLegacyUnpaidCod = existing.paymentMethod === "COD" && !existing.isPaid;
+  const isRazorpay = ["RazorpayTest", "Razorpay"].includes(existing.paymentMethod);
+  if (existing.isDelivered || existing.fulfillmentStatus === "Shipped" || (!isLegacyUnpaidCod && !isRazorpay)) {
+    const err = new Error("Only pre-dispatch orders can be cancelled here.");
+    err.statusCode = 409;
+    throw err;
+  }
+
+  const nextPaymentResult = { ...(existing.paymentResult?.toObject?.() || existing.paymentResult || {}) };
+  if (existing.isPaid && !existing.paymentResult?.refundStatus) {
+    nextPaymentResult.refundStatus = "Refund pending";
+  } else if (!existing.isPaid && isRazorpay && existing.paymentResult?.status !== "failed") {
+    nextPaymentResult.status = "cancelled";
+  }
+
+  const update = {
+    $set: {
+      fulfillmentStatus: "Cancelled",
+      cancelledAt: new Date(),
+      cancellationReason: reason.trim(),
+      paymentResult: nextPaymentResult,
+    },
+    $unset: { reservationExpiresAt: "" },
+  };
+  if (mailDeliveryActive()) {
+    const recipient = existing.notifications.find(n => n.kind === "customer")?.recipient;
+    if (recipient) update.$push = { notifications: notice("customer", recipient, "Cancelled") };
+  }
+
+  const cancelled = await Order.findOneAndUpdate(
+    { _id: existing._id, isDelivered: false, fulfillmentStatus: { $nin: ["Shipped", "Cancelled"] } },
+    update,
+    { new: true, ...opts }
+  );
+  if (!cancelled) {
+    return Order.findById(orderId, null, opts);
+  }
+
+  for (const item of existing.orderItems) {
+    const restored = await Product.updateOne({ _id: item.product }, { $inc: { countInStock: item.qty } }, opts);
+    if (restored.matchedCount !== 1) {
+      const err = new Error("A product is missing. Review stock before cancelling.");
+      err.statusCode = 409;
+      throw err;
+    }
+  }
+  return cancelled;
+}
+
+// Owner-approved pre-dispatch cancellations restore stock in the same transaction.
 router.put("/:id/cancellation", asyncHandler(async (req, res) => {
   const reason = req.body?.reason;
   if (typeof reason !== "string" || !reason.trim() || reason.length > 300) {
@@ -73,25 +145,38 @@ router.put("/:id/cancellation", asyncHandler(async (req, res) => {
   try {
     let result;
     await session.withTransaction(async () => {
-      const order = await Order.findById(req.params.id).session(session);
-      if (!order) { res.status(404); throw new Error("Order not found"); }
-      if (order.fulfillmentStatus === "Cancelled") { result = order; return; }
-      if (order.isDelivered || order.fulfillmentStatus === "Shipped" || order.paymentMethod !== "COD" || order.isPaid) {
-        res.status(409); throw new Error("Only unpaid COD orders awaiting dispatch can be cancelled here.");
-      }
-      for (const item of order.orderItems) {
-        const restored = await Product.updateOne({ _id: item.product }, { $inc: { countInStock: item.qty } }, { session });
-        if (restored.matchedCount !== 1) { res.status(409); throw new Error("A product is missing. Review stock before cancelling."); }
-      }
-      order.fulfillmentStatus = "Cancelled";
-      order.cancellationReason = reason.trim();
-      const recipient = order.notifications.find(n => n.kind === "customer")?.recipient;
-      if (recipient) order.notifications.push(notice("customer", recipient, "Cancelled"));
-      await order.save({ session });
-      result = order;
+      result = await executeCancellation(req.params.id, reason, session);
     });
     return res.json(result);
-  } finally { await session.endSession(); }
+  } catch (err) {
+    if (isReplicaSetUnsupportedError(err) && process.env.NODE_ENV !== "production") {
+      try {
+        const result = await executeCancellation(req.params.id, reason, null);
+        return res.json(result);
+      } catch (fallbackErr) {
+        if (fallbackErr?.statusCode) res.status(fallbackErr.statusCode);
+        throw fallbackErr;
+      }
+    }
+    if (err?.statusCode) res.status(err.statusCode);
+    throw err;
+  } finally {
+    await session.endSession();
+  }
+}));
+
+router.post("/:id/reconcile-payment", asyncHandler(async (req, res) => {
+  if (!sandboxPaymentsEnabled()) {
+    return res.status(503).json({ message: "Online payment reconciliation is currently unavailable." });
+  }
+  const order = await Order.findById(req.params.id);
+  if (!order) return res.status(404).json({ message: "Order not found" });
+  if (!["RazorpayTest", "Razorpay"].includes(order.paymentMethod)) {
+    return res.status(400).json({ message: "Only Razorpay orders can be reconciled with the gateway." });
+  }
+  const outcome = await reconcileOrderWithGateway(order);
+  const updated = await Order.findById(order._id).populate("user", "id name email");
+  res.json({ ...outcome, order: updated });
 }));
 
 export default router;

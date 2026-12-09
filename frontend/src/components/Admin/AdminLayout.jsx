@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { FaBars } from "react-icons/fa";
 import { Link, Outlet } from "react-router-dom";
 import { useSelector, useDispatch } from "react-redux";
 import { adminLogin } from "../../redux/slices/authSlice";
 import { toast } from "sonner";
 import AdminSidebar from "./AdminSidebar";
+import api from "../../api/axiosConfig";
 
 const AdminLayout = () => {
 
@@ -12,10 +13,20 @@ const AdminLayout = () => {
   const { user, loading } = useSelector((state) => state.auth);
 
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
+  const [sandboxPayments, setSandboxPayments] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
 
   const isAdmin = user && user.isAdmin;
+
+  useEffect(() => {
+    if (!isAdmin) return;
+    const controller = new AbortController();
+    api.get("/orders/options", { signal: controller.signal })
+      .then(({ data }) => setSandboxPayments(Boolean(data.sandboxPayments)))
+      .catch(() => {});
+    return () => controller.abort();
+  }, [isAdmin]);
 
   const toggleSidebar = () => {
     setIsSidebarOpen(!isSidebarOpen);
@@ -97,6 +108,12 @@ const AdminLayout = () => {
 
       {/* Main Content */}
       <div className="flex-grow p-6 overflow-auto">
+        {sandboxPayments && (
+          <div role="status" className="mb-4 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm font-medium text-amber-900 flex items-center justify-between gap-2">
+            <span>Razorpay Test Mode Active — Test credentials only; no real money or live payments are processed.</span>
+            <span className="shrink-0 rounded bg-amber-200 px-2 py-0.5 text-xs font-bold uppercase tracking-wide">Test Mode</span>
+          </div>
+        )}
         <Outlet />
       </div>
 

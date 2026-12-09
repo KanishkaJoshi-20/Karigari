@@ -6,9 +6,16 @@ import orderConfirmationTemplate from "../utils/emailTemplates.js";
 export function notice(kind, recipient, stage) {
   return { kind, recipient, stage, status: "pending", dueAt: new Date() };
 }
+export function mailDeliveryActive(env = process.env) {
+  return env.NODE_ENV !== "test" && ["sink", "test-inbox", "deliver"].includes(env.ORDER_EMAIL_MODE);
+}
 export function orderNotices(method, email) {
-  // Sandbox orders never trigger email to customer or owner.
+  // Unpaid online orders never queue confirmation emails before payment capture.
   return method === "COD" ? [notice("customer", email, "Placed"), notice("owner", undefined, "Placed")] : [];
+}
+export function captureNotices(email, env = process.env) {
+  if (!mailDeliveryActive(env) || !email) return [];
+  return [notice("customer", email, "Placed"), notice("owner", undefined, "Placed")];
 }
 export async function deliverNextNotice() {
   if (process.env.NODE_ENV === "test" || !["sink", "test-inbox", "deliver"].includes(process.env.ORDER_EMAIL_MODE)) return false;

@@ -83,7 +83,7 @@ const Footer = () => {
           <span>Mastercard</span>
           <span>UPI</span>
           <span>Net Banking</span>
-          <span>COD</span>
+          <span>Razorpay</span>
         </div>
       </div>
     </footer>

@@ -2,12 +2,13 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import bcrypt from "bcryptjs";
+import mongoose from "mongoose";
 import User from "../models/user.js";
 import Order from "../models/order.js";
 import { hasImageSignature } from "../middleware/upload.js";
 import { uploadProductImage } from "../config/cloudinary.js";
 import { finishRecovery } from "../controllers/passwordRecovery.js";
-import { receiveWebhook } from "../controllers/paymentController.js";
+import { receiveWebhook, recordFailedPayment, syncOrderRefunds, verifyCheckout } from "../controllers/paymentController.js";
 import { admin, protect } from "../middleware/authMiddleware.js";
 import generateToken from "../utils/generateToken.js";
 
@@ -59,4 +60,110 @@ test("duplicate captured webhook events finalize the same simulated payment once
   const req={body,get:()=>crypto.createHmac("sha256",secret).update(body).digest("hex")};
   for(let i=0;i<2;i++){const res=reply();await receiveWebhook(req,res);assert.equal(res.code,200);}
   assert.equal(writes,1);
+});
+
+test("invalid checkout signature is rejected without calling gateway or marking paid", async t => {
+  process.env.RAZORPAY_KEY_SECRET = crypto.randomUUID();
+  const order = new Order({ user: new mongoose.Types.ObjectId(), paymentMethod: "RazorpayTest", totalPrice: 1068, paymentResult: { razorpayOrderId: "rzp_order_1" } });
+  let updated = false;
+  t.mock.method(Order, "findOne", async () => order);
+  t.mock.method(Order, "updateOne", async () => { updated = true; return { modifiedCount: 1 }; });
+  const res = reply();
+  await verifyCheckout({ user: { _id: order.user }, body: { orderId: order._id, razorpay_order_id: "rzp_order_1", razorpay_payment_id: "pay_1", razorpay_signature: "0".repeat(64) } }, res);
+  assert.equal(res.code, 400);
+  assert.equal(updated, false);
+});
+
+test("payment.failed webhook records failure state on unpaid order without overwriting paid orders", async t => {
+  const secret = crypto.randomUUID();
+  process.env.RAZORPAY_WEBHOOK_SECRET = secret;
+  const unpaid = new Order({ paymentMethod: "RazorpayTest", isPaid: false, totalPrice: 468, paymentResult: { razorpayOrderId: "rzp_fail_1", status: "pending" } });
+  let recordedStatus;
+  t.mock.method(Order, "findOne", async () => unpaid);
+  t.mock.method(Order, "updateOne", async (_filter, change) => {
+    recordedStatus = change.$set["paymentResult.status"];
+    assert.equal(change.$set["paymentResult.failureReason"], "Card declined");
+    return { modifiedCount: 1 };
+  });
+  const body = Buffer.from(JSON.stringify({
+    event: "payment.failed",
+    payload: { payment: { entity: { id: "pay_fail_1", order_id: "rzp_fail_1", status: "failed", error_description: "Card declined" } } },
+  }));
+  const res = reply();
+  await receiveWebhook({ body, get: () => crypto.createHmac("sha256", secret).update(body).digest("hex") }, res);
+  assert.equal(res.code, 200);
+  assert.equal(recordedStatus, "failed");
+});
+
+test("recordFailedPayment records verified gateway failure on unpaid order and refuses to overwrite already-paid orders", async t => {
+  const unpaidOrder = new Order({
+    user: new mongoose.Types.ObjectId(),
+    paymentMethod: "RazorpayTest",
+    isPaid: false,
+    totalPrice: 1000,
+    paymentResult: { razorpayOrderId: "order_unpaid_1", status: "pending" },
+  });
+  let failureSet;
+  t.mock.method(Order, "findOne", async () => unpaidOrder);
+  t.mock.method(Order, "updateOne", async (_filter, change) => {
+    failureSet = change.$set;
+    return { modifiedCount: 1 };
+  });
+  const resUnpaid = reply();
+  await recordFailedPayment(
+    { user: { _id: unpaidOrder.user }, body: { orderId: unpaidOrder._id, razorpay_payment_id: "pay_fail_real" } },
+    resUnpaid,
+    {
+      payments: {
+        fetch: async () => ({
+          id: "pay_fail_real",
+          order_id: "order_unpaid_1",
+          status: "failed",
+          error_description: "Domestic Indian cards only",
+        }),
+      },
+    }
+  );
+  assert.equal(resUnpaid.code, 200);
+  assert.deepEqual(resUnpaid.value, { paid: false, recorded: true, status: "failed" });
+  assert.equal(failureSet["paymentResult.status"], "failed");
+  assert.equal(failureSet["paymentResult.failureReason"], "Domestic Indian cards only");
+
+  const paidOrder = new Order({
+    user: new mongoose.Types.ObjectId(),
+    paymentMethod: "RazorpayTest",
+    isPaid: true,
+    totalPrice: 1000,
+    paymentResult: { razorpayOrderId: "order_paid_1", razorpayPaymentId: "pay_paid_1", status: "captured" },
+  });
+  t.mock.method(Order, "findOne", async () => paidOrder);
+  const res = reply();
+  await recordFailedPayment({ user: { _id: paidOrder.user }, body: { orderId: paidOrder._id, razorpay_payment_id: "pay_fail_later" } }, res);
+  assert.equal(res.code, 200);
+  assert.deepEqual(res.value, { paid: true, recorded: false });
+});
+
+test("syncOrderRefunds reconciles full processed refund status and amount", async t => {
+  const order = new Order({
+    paymentMethod: "RazorpayTest",
+    isPaid: true,
+    totalPrice: 1000,
+    paymentResult: { razorpayOrderId: "order_ref_1", razorpayPaymentId: "pay_ref_1", status: "captured", refundStatus: "Refund pending" },
+  });
+  let savedUpdate;
+  t.mock.method(Order, "updateOne", async (_filter, update) => {
+    savedUpdate = update.$set;
+    return { modifiedCount: 1 };
+  });
+  const mockClient = {
+    payments: {
+      fetchMultipleRefund: async () => ({
+        items: [{ id: "rfnd_1", amount: 100000, status: "processed" }],
+      }),
+    },
+  };
+  const summary = await syncOrderRefunds(order, mockClient);
+  assert.deepEqual(summary, { refundedAmount: 100000, refundStatus: "Refunded" });
+  assert.equal(savedUpdate["paymentResult.refundedAmount"], 100000);
+  assert.equal(savedUpdate["paymentResult.refundStatus"], "Refunded");
 });

@@ -17,8 +17,8 @@ const db = "karigari_test_" + crypto.randomBytes(8).toString("hex");
 const address = "127.0.0.1:" + port;
 const uri = "mongodb://" + address + "/" + db + "?directConnection=true";
 Object.assign(process.env, { NODE_ENV:"test", APP_ENV:"test", MONGO_URI:uri,
-  JWT_SECRET:crypto.randomUUID(), SESSION_SECRET:crypto.randomUUID(), ORDER_EMAIL_MODE:"off", PAYMENTS_MODE:"disabled",
-  GOOGLE_CLIENT_ID:"", GOOGLE_CLIENT_SECRET:"", RESEND_API_KEY:"", RAZORPAY_KEY_ID:"", RAZORPAY_KEY_SECRET:"" });
+  JWT_SECRET:crypto.randomUUID(), SESSION_SECRET:crypto.randomUUID(), ORDER_EMAIL_MODE:"off", PAYMENTS_MODE:"test",
+  GOOGLE_CLIENT_ID:"", GOOGLE_CLIENT_SECRET:"", RESEND_API_KEY:"", RAZORPAY_KEY_ID:"rzp_test_integration", RAZORPAY_KEY_SECRET:crypto.randomUUID(), RAZORPAY_WEBHOOK_SECRET:crypto.randomUUID() });
 const mongo = spawn("mongod", ["--dbpath",dir,"--bind_ip","127.0.0.1","--port",String(port),"--replSet","karigariQA",
   "--logpath",path.join(dir,"mongo.log")], { stdio:"ignore",windowsHide:true });
 let startError;
@@ -57,24 +57,24 @@ try {
   const {token:customer}=await request("POST","/users/register",{name:"QA Customer",email:"buyer@example.invalid",password},null,201);
   const product=await request("POST","/admin/products",{name:"QA Flower",category:"Hair Clip",brand:"Karigari",
     description:"Synthetic sample crochet item",price:180,countInStock:3,image:"/productImg/Sunflower.jpeg"},owner,201);
-  const body={orderItems:[{product:product._id,qty:2}],shippingAddress:{recipientName:"QA Recipient",phone:"0000000000",
-    address:"Test road",city:"Test city",state:"Test state",postalCode:"100000",country:"India"},paymentMethod:"COD",idempotencyKey:crypto.randomUUID()};
+  const body={orderItems:[{product:product._id,qty:2}],shippingAddress:{recipientName:"QA Recipient",phone:"9876543210",
+    address:"Test road",city:"Indore",state:"Madhya Pradesh",postalCode:"452001",country:"India"},paymentMethod:"RazorpayTest",idempotencyKey:crypto.randomUUID()};
+  await request("POST","/orders",{...body,paymentMethod:"COD"},customer,400);
   const purchase=await request("POST","/orders",body,customer,201);
-  assert.equal(purchase.totalPrice,410);
+  assert.equal(purchase.shippingPrice,70);
+  assert.equal(purchase.totalPrice,430);
   assert.equal((await request("POST","/orders",body,customer))._id,purchase._id);
-  const detail="/admin/orders/"+purchase._id;
-  for(const status of ["Confirmed","Processing","Ready to ship","Shipped","Delivered"]) {
-    await request("PUT",detail+"/fulfillment",{status,courier:"QA Courier",trackingNumber:"QA-001"},owner);
-  }
-  await request("PUT",detail+"/collection",{},owner);
-  const delivered=await request("GET","/orders/"+purchase._id,undefined,customer);
-  assert.ok(delivered.isPaid && delivered.isDelivered); assert.equal(delivered.shipment.trackingNumber,"QA-001");
+  const freeItem=await request("POST","/admin/products",{name:"QA Free Ship",category:"Purse",brand:"Karigari",
+    description:"Synthetic free shipping item",price:999,countInStock:2,image:"/productImg/Sunflower2.jpeg"},owner,201);
+  const freeOrder=await request("POST","/orders",{...body,orderItems:[{product:freeItem._id,qty:1}],idempotencyKey:crypto.randomUUID()},customer,201);
+  assert.equal(freeOrder.shippingPrice,0);
+  assert.equal(freeOrder.totalPrice,999);
   assert.equal((await request("GET","/products/"+product._id)).countInStock,1);
   const cancel=await request("POST","/orders",{...body,idempotencyKey:crypto.randomUUID(),orderItems:[{product:product._id,qty:1}]},customer,201);
   for(let i=0;i<2;i++) await request("PUT","/admin/orders/"+cancel._id+"/cancellation",{reason:"Fixture cancellation"},owner);
   assert.equal((await request("GET","/products/"+product._id)).countInStock,1);
-  assert.equal(await Order.countDocuments(),2);
-  console.log("PASS: registration, admin login, product creation, COD totals, retry, tracking, collection, cancellation and stock.");
+  assert.equal(await Order.countDocuments(),3);
+  console.log("PASS: registration, admin login, product creation, Razorpay-only totals (₹70/<999 & free/999), COD rejection, retry, cancellation and stock.");
 } finally {
   if(appServer) await new Promise(ok=>appServer.close(ok));
   await mongoose.disconnect();

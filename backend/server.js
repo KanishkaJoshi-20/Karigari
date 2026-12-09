@@ -49,6 +49,13 @@ configurePassport();
 const app = express();
 app.set("trust proxy", 1);
 
+app.use(
+  cors({
+    origin: process.env.FRONTEND_URL,
+    credentials: true,
+  })
+);
+
 // ═══════════════════════════════════════════════════════════════════
 // SECURITY MIDDLEWARE
 // ═══════════════════════════════════════════════════════════════════
@@ -60,10 +67,11 @@ app.use(
       directives: {
         defaultSrc: ["'self'"],
         imgSrc: ["'self'", "data:", "https://res.cloudinary.com", "https://via.placeholder.com", "https://placehold.co", "blob:"],
-        scriptSrc: ["'self'", "'unsafe-inline'", "'unsafe-eval'"],
+        scriptSrc: ["'self'", "'unsafe-inline'", "'unsafe-eval'", "https://checkout.razorpay.com"],
+        frameSrc: ["'self'", "https://api.razorpay.com", "https://checkout.razorpay.com"],
         styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
         fontSrc: ["'self'", "https://fonts.gstatic.com"],
-        connectSrc: ["'self'", "https://karigari-1.onrender.com", "https://api.razorpay.com"],
+        connectSrc: ["'self'", "https://karigari-1.onrender.com", "https://api.razorpay.com", "https://lumberjack.razorpay.com"],
       },
     },
   })
@@ -113,14 +121,6 @@ app.use(
   })
 );
 
-app.use(
-  cors({
-    origin: process.env.FRONTEND_URL,
-    credentials: true,
-  })
-);
-
-// Passport middleware
 app.use(passport.initialize());
 app.use(passport.session());
 

@@ -6,10 +6,12 @@ import { createOrder } from "../../redux/slices/orderSlice";
 import { clearCart } from "../../redux/slices/cartSlice";
 import api from "../../api/axiosConfig";
 import { getUserProfile, updateUserProfile } from "../../redux/slices/authSlice";
+import { payTestOrder } from "../../services/paymentService";
 import { getImageUrl } from "../../utils/getImageUrl";
 
 
-const SHIPPING_COST = 50;
+const DEFAULT_SHIPPING_FEE = 70;
+const DEFAULT_FREE_SHIPPING_THRESHOLD = 999;
 const round2 = (num) => Math.round((Number(num) + Number.EPSILON) * 100) / 100;
 
 /* ─── Sub-components defined OUTSIDE Checkout to prevent focus loss ─── */
@@ -178,32 +180,34 @@ const SavedAddressView = ({ shippingAddress, onEdit, onContinue }) => (
 
 const PaymentMethodView = ({ sandboxPayments, paymentMethod, onMethodChange, onBack, onContinue }) => (
   <div>
-    <h3 className="text-lg font-medium mb-4">Select Payment Method</h3>
+    <h3 className="text-lg font-medium mb-4">Online Payment</h3>
     <div className="space-y-4">
-      <label
-        className={`block border p-4 rounded cursor-pointer ${
-          paymentMethod === "COD" ? "border-black bg-gray-50" : "border-gray-200"
-        }`}
-      >
-        <div className="flex items-center gap-3">
-          <input
-            type="radio"
-            name="paymentMethod"
-            value="COD"
-            checked={paymentMethod === "COD"}
-            onChange={() => onMethodChange("COD")}
-            className="w-5 h-5 accent-black"
-          />
-          <span className="font-medium">Cash on Delivery (COD)</span>
+      {sandboxPayments ? (
+        <label
+          className={`block border p-4 rounded cursor-pointer ${
+            paymentMethod === "RazorpayTest" ? "border-black bg-gray-50" : "border-gray-200"
+          }`}
+        >
+          <div className="flex items-center gap-3">
+            <input
+              type="radio"
+              name="paymentMethod"
+              value="RazorpayTest"
+              checked={paymentMethod === "RazorpayTest"}
+              onChange={() => onMethodChange("RazorpayTest")}
+              className="w-5 h-5 accent-black"
+            />
+            <span className="font-medium">Razorpay Online Payment (Test Mode)</span>
+          </div>
+          <p className="text-gray-500 text-sm mt-2 ml-8">
+            Pay securely via UPI, cards, net banking, or wallets using Razorpay Standard Checkout. Cash on Delivery is not available.
+          </p>
+        </label>
+      ) : (
+        <div role="alert" className="border border-amber-300 bg-amber-50 text-amber-900 p-4 rounded text-sm">
+          Online payments via Razorpay are currently disabled in this environment. Please contact support or configure Razorpay Test Mode credentials before completing checkout.
         </div>
-        <p className="text-gray-500 text-sm mt-2 ml-8">
-          Pay with cash when your order is delivered.
-        </p>
-      </label>
-
-      {sandboxPayments && <label className="block rounded border p-4">
-        <input type="radio" checked={paymentMethod === "RazorpayTest"} onChange={() => onMethodChange("RazorpayTest")} /> Razorpay · Test Mode
-      </label>}
+      )}
     </div>
 
     <div className="flex gap-4 mt-6">
@@ -216,8 +220,9 @@ const PaymentMethodView = ({ sandboxPayments, paymentMethod, onMethodChange, onB
       </button>
       <button
         type="button"
+        disabled={!sandboxPayments}
         onClick={onContinue}
-        className="flex-1 bg-black text-white py-3 rounded hover:bg-gray-800 transition"
+        className="flex-1 bg-black text-white py-3 rounded hover:bg-gray-800 transition disabled:opacity-50 disabled:cursor-not-allowed"
       >
         CONTINUE TO REVIEW
       </button>
@@ -250,7 +255,7 @@ const ReviewOrderView = ({ shippingAddress, paymentMethod, creatingOrder, loadin
         </button>
       </div>
       <p className="text-gray-600 text-sm font-medium">
-        {paymentMethod === "COD" ? "Cash on Delivery" : paymentMethod}
+        {paymentMethod === "RazorpayTest" ? "Razorpay Online Payment (Test Mode)" : paymentMethod}
       </p>
     </div>
 
@@ -286,13 +291,18 @@ const Checkout = () => {
   const { loading: creatingOrder } = useSelector((state) => state.orders);
 
   const [step, setStep] = useState(1);
-  const [paymentMethod, setPaymentMethod] = useState("COD");
+  const [paymentMethod, setPaymentMethod] = useState("RazorpayTest");
   const [loading, setLoading] = useState(false);
   const [isEditingAddress, setIsEditingAddress] = useState(false);
   const [sandboxPayments, setSandboxPayments] = useState(false);
+  const [shippingPolicy, setShippingPolicy] = useState({
+    fee: DEFAULT_SHIPPING_FEE,
+    freeThreshold: DEFAULT_FREE_SHIPPING_THRESHOLD,
+  });
   const [giftNote, setGiftNote] = useState(() => localStorage.getItem("karigari_gift_note") || "");
   const [saveAddress, setSaveAddress] = useState(false);
   const isSubmittingRef = useRef(false);
+  const activeOrderRef = useRef(null);
   const loadedProfile = useRef(null);
   const [shippingAddress, setShippingAddress] = useState({
     email: "",
@@ -302,7 +312,7 @@ const Checkout = () => {
     city: "",
     state: "",
     postalCode: "",
-    country: "",
+    country: "India",
     phone: "",
   });
 
@@ -319,7 +329,12 @@ const Checkout = () => {
   useEffect(() => {
     const controller = new AbortController();
     if (userId) {
-      api.get("/orders/options", { signal: controller.signal }).then(({ data }) => setSandboxPayments(data.sandboxPayments)).catch(() => {});
+      api.get("/orders/options", { signal: controller.signal }).then(({ data }) => {
+        setSandboxPayments(Boolean(data.sandboxPayments));
+        if (Number.isFinite(data.shippingFee) && Number.isFinite(data.freeShippingThreshold)) {
+          setShippingPolicy({ fee: data.shippingFee, freeThreshold: data.freeShippingThreshold });
+        }
+      }).catch(() => {});
       dispatch(getUserProfile());
     }
     return () => controller.abort();
@@ -338,7 +353,7 @@ const Checkout = () => {
       city: user.city || "",
       state: user.state || "",
       postalCode: user.postalCode || "",
-      country: user.country || "",
+      country: user.country || "India",
       phone: user.phone || "",
     });
   }, [user]);
@@ -353,7 +368,8 @@ const Checkout = () => {
       ),
     [cartItems]
   );
-  const total = round2(subtotal + SHIPPING_COST);
+  const shippingCost = subtotal >= shippingPolicy.freeThreshold ? 0 : shippingPolicy.fee;
+  const total = round2(subtotal + shippingCost);
 
   const hasSavedAddress = Boolean(
     shippingAddress.firstName && shippingAddress.state && shippingAddress.address &&
@@ -388,6 +404,11 @@ const Checkout = () => {
       }
 
     }
+    const normalizedCountry = String(shippingAddress.country || "").trim().toLowerCase();
+    if (normalizedCountry !== "india" && normalizedCountry !== "in") {
+      toast.error("We currently deliver across India only.");
+      return;
+    }
     if (saveAddress) {
       const { phone, address, city, state, postalCode, country } = shippingAddress;
       try { await dispatch(updateUserProfile({ phone, address, city, state, postalCode, country })).unwrap(); }
@@ -405,6 +426,10 @@ const Checkout = () => {
 
       if (!cartItems || cartItems.length === 0) {
         toast.error("Your cart is empty");
+        return;
+      }
+      if (!sandboxPayments) {
+        toast.error("Online payment via Razorpay is currently unavailable.");
         return;
       }
 
@@ -425,8 +450,7 @@ const Checkout = () => {
           postalCode: shippingAddress.postalCode,
           country: shippingAddress.country,
         },
-        paymentMethod,
-
+        paymentMethod: "RazorpayTest",
       };
 
       const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify([user._id, orderData])));
@@ -434,13 +458,30 @@ const Checkout = () => {
       const key = sessionStorage.getItem(attempt) || crypto.randomUUID();
       sessionStorage.setItem(attempt, key);
       orderData.idempotencyKey = key;
-      const order = await dispatch(createOrder(orderData)).unwrap();
+      const order = activeOrderRef.current || await dispatch(createOrder(orderData)).unwrap();
+      activeOrderRef.current = order;
 
       sessionStorage.removeItem(attempt);
       localStorage.removeItem("karigari_gift_note");
-      dispatch(clearCart());
-      toast.success("Order placed successfully!");
-      navigate(paymentMethod === "RazorpayTest" ? `/order/${order._id}` : `/order-confirmation?orderId=${order._id}`);
+
+      try {
+        const paymentOutcome = await payTestOrder(order._id);
+        dispatch(clearCart());
+        if (paymentOutcome?.outcome === "paid") {
+          toast.success("Payment confirmed and order placed!");
+          navigate(`/order-confirmation?orderId=${order._id}`);
+          return;
+        }
+        if (paymentOutcome?.outcome === "failed") {
+          toast.error(paymentOutcome.reason || "Payment failed. You can retry from your order details.");
+        } else {
+          toast.info("Payment was not completed. You can retry from your order details.");
+        }
+      } catch (payError) {
+        dispatch(clearCart());
+        toast.error(payError?.response?.data?.message || payError?.message || "Unable to verify payment right now. Retry from your order details.");
+      }
+      navigate(`/order/${order._id}`);
     } catch (error) {
       console.error("Order error:", error);
       const message = typeof error === "string" ? error : (error?.message || error?.data?.message || "Failed to place order");
@@ -547,8 +588,15 @@ const Checkout = () => {
             </div>
             <div className="flex justify-between">
               <span className="text-gray-600">Shipping</span>
-              <span className="font-medium">Rs {SHIPPING_COST}</span>
+              <span className="font-medium">
+                {shippingCost === 0 ? <span className="text-green-600">FREE</span> : `Rs ${shippingCost}`}
+              </span>
             </div>
+            <p className="text-xs text-gray-500">
+              {subtotal >= shippingPolicy.freeThreshold
+                ? `Free Pan-India shipping applied (orders of ₹${shippingPolicy.freeThreshold} and above).`
+                : `Flat ₹${shippingPolicy.fee} Pan-India shipping below ₹${shippingPolicy.freeThreshold}. Add ₹${round2(shippingPolicy.freeThreshold - subtotal)} more for free shipping.`}
+            </p>
             <div className="flex justify-between font-bold text-lg border-t pt-4 mt-2">
               <span>Total</span>
               <span>Rs {total}</span>

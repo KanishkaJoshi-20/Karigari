@@ -4,12 +4,9 @@ import Order from "../models/order.js";
 import { sandboxPaymentsEnabled } from "../services/razorpayServices.js";
 import Product from "../models/product.js";
 import { orderNotices } from "../services/orderNotifications.js";
+import { RESERVATION_TTL_MS, releaseExpiredReservations } from "../services/reservationService.js";
+import { calculateShippingPrice, isServiceableIndiaAddress, round2 } from "../utils/shipping.js";
 import asyncHandler from "../middleware/asyncHandler.js";
-
-
-
-const FLAT_SHIPPING_RATE = 50;
-const round2 = (num) => Math.round((Number(num) + Number.EPSILON) * 100) / 100;
 
 const isReplicaSetUnsupportedError = (err) =>
   err?.code === 20 ||
@@ -44,9 +41,17 @@ export const addOrderItems = asyncHandler(async (req, res, next) => {
     res.status(400);
     throw new Error("Enter a valid delivery phone number.");
   }
-  if (paymentMethod !== "COD" && !(paymentMethod === "RazorpayTest" && sandboxPaymentsEnabled())) {
+  if (!isServiceableIndiaAddress(address)) {
     res.status(400);
-    throw new Error("This payment method is currently unavailable.");
+    throw new Error("We currently deliver across India only.");
+  }
+  if (paymentMethod === "COD") {
+    res.status(400);
+    throw new Error("Cash on Delivery is no longer available. Please pay online using Razorpay.");
+  }
+  if (paymentMethod !== "RazorpayTest" || !sandboxPaymentsEnabled()) {
+    res.status(400);
+    throw new Error("Online payment via Razorpay is currently unavailable.");
   }
 
   // Validate and aggregate quantities per product ID
@@ -72,6 +77,9 @@ export const addOrderItems = asyncHandler(async (req, res, next) => {
     [...qtyByProductId].sort(([a], [b]) => a.localeCompare(b)), address, paymentMethod, giftNote?.trim() || ""
   ])).digest("hex");
   const replyToRetry = (existing) => {
+    if (existing.fulfillmentStatus === "Cancelled") {
+      return res.status(409).json({ message: "This checkout attempt expired or was cancelled. Please place a new order." });
+    }
     if (existing.checkoutFingerprint === fingerprint) return res.status(200).json(existing);
     return res.status(409).json({ message: "This checkout attempt already belongs to another order." });
   };
@@ -79,6 +87,8 @@ export const addOrderItems = asyncHandler(async (req, res, next) => {
     const existing = await Order.findOne({ user: req.user._id, idempotencyKey });
     if (existing) return replyToRetry(existing);
   }
+
+  await releaseExpiredReservations();
 
   const productIds = Array.from(qtyByProductId.keys());
   const dbProducts = await Product.find({ _id: { $in: productIds } });
@@ -119,7 +129,7 @@ export const addOrderItems = asyncHandler(async (req, res, next) => {
     });
   }
 
-  const shippingPrice = FLAT_SHIPPING_RATE;
+  const shippingPrice = calculateShippingPrice(itemsSubtotal);
   const totalPrice = round2(itemsSubtotal + shippingPrice);
 
   const orderPayload = {
@@ -131,6 +141,8 @@ export const addOrderItems = asyncHandler(async (req, res, next) => {
     notifications: orderNotices(paymentMethod, req.user.email),
     fulfillmentStatus: "Placed",
     paymentMethod,
+    paymentResult: { status: "pending" },
+    reservationExpiresAt: new Date(Date.now() + RESERVATION_TTL_MS),
     itemsPrice: itemsSubtotal,
     shippingPrice,
     totalPrice,

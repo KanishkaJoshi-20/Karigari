@@ -1,130 +1,150 @@
 # Decisions for Nisha
 
-Updated 9 December 2026. Kanishka can run the staging checks independently once the test accounts are configured. Record Nisha’s remaining answers here before publishing customer-facing terms or implementing pending business rules.
+Updated 9 December 2026. Business requirements below are **finalized** and supersede earlier tentative or conflicting notes. Do not implement business logic changes until the proposed phased implementation sequence is approved.
 
-## Confirmed client business decisions (9 December 2026)
+## Finalized client business decisions (9 December 2026)
 
-| Area | Confirmed requirement | Implementation status |
+| Area | Finalized requirement | Current codebase state |
 |---|---|---|
-| Delivery coverage | Pan-India delivery and local delivery in Indore. | Not implemented yet (gap analysis recorded below; pending Indore fee clarification) |
-| Shipping charges | Flat ₹70 shipping across India; free shipping on orders above ₹999. | Not implemented yet (code still uses provisional ₹50; pending exact ₹999 boundary) |
-| Dispatch timelines | Ready-made items dispatched within 2–3 business days; customized / made-to-order products dispatched within 5–10 business days depending on design. | Not implemented yet (no product-type/lead-time field in DB/UI; `CustomCrochet.jsx` still states 7–14 days) |
-| Cancellations | Orders can be cancelled within 12–24 hours or before dispatch / customization work begins. | Partial (admin pre-dispatch COD cancellation only; pending exact window & conditions) |
-| Returns & exchanges | Accepted only for damaged, defective, or incorrect items, with an unboxing video. | Not implemented yet (pending return deadline & return shipping responsibility) |
-| Refunds | Processed within 5–7 business days. | Partial (Razorpay webhook refund sync only; no policy page or COD/in-app refund workflow) |
-| Support & contact | WhatsApp / Call: `7803963389`, `9009762041`; Support email: `kanakkhitoliya123@gmail.com`. | Partial (Topbar/Footer show `7803963389` only; `ContactUs.jsx` still has placeholders; pending primary WhatsApp selection) |
+| Delivery coverage | Pan-India delivery, including Indore. | Not enforced (checkout accepts any country string; `ContactUs.jsx` still mentions Jaipur). |
+| Shipping charges | Flat ₹70 shipping for orders below ₹999; free shipping for orders of ₹999 and above. | Implemented (`backend/utils/shipping.js`, `orderController.js`, `Checkout.jsx`); locally verified at ₹998/₹999/₹1,000. Hosted staging verification pending. |
+| Dispatch timelines | Ready-made products dispatched within 2–3 business days; customized products dispatched within 5–10 business days. Delivery duration varies; customers contact WhatsApp for further delivery queries. | No product-type or lead-time fields in DB/Admin; `CustomCrochet.jsx` still shows 7–14 days. |
+| Payments | **Online payment through Razorpay only.** COD must **not** be available in the final website (existing COD testing was for development validation only). | Implemented Razorpay-only checkout, COD rejection on new orders (preserving historical COD records), Standard Checkout modal + `payment.failed`/cancel/retry, reservation expiry, and admin reconcile/cancel. Test Mode only; **awaiting manual credentials & hosted staging verification**. |
+| Cancellations | Cancellation requests within 12–24 hours, subject to dispatch status; customized orders may be cancelled before customization work begins. Handle cancellation requests **manually through customer support** (do **not** introduce an arbitrary automatic cancellation cutoff). | Updated `adminOrderRoutes.js` and `AdminOrdersPage.jsx` so admin can manually cancel eligible pre-dispatch Razorpay orders (unpaid/paid) with stock restoration and refund-pending status; `OrderDetailPage.jsx` shows manual support CTA. Hosted staging verification pending. |
+| Returns & exchanges | Eligible **only** for damaged, defective, or incorrect products. Customers must contact WhatsApp within **48 hours of delivery** with a clear unboxing video. Do **not** build a separate customer return request module. Return shipping arrangements are discussed directly between client and customer. | No policy page yet; `ProductInfo.jsx` has generic contact text; no unnecessary return module exists (keep it out of scope). |
+| Refunds & consumer rights | Refunds processed within **5–7 business days**. Policy must **not** restrict mandatory consumer rights. | Webhook & admin reconciliation sync `refund.created/processed/failed` on `Order.paymentResult`; `OrderDetailPage.jsx` notes `5–7 business days`. Public Refund Policy page still pending. |
+| Customer support | Primary WhatsApp: `+91 7803963389`; Secondary contact: `+91 9009762041`; Email: `kanakkhitoliya123@gmail.com`. | `Topbar.jsx` & `Footer.jsx` show `7803963389` only; `ContactUs.jsx` has placeholders (`hello@karigari.com`, `+91 99999 99999`, `Jaipur`); `emailTemplates.js` uses `EMAIL_USER`. |
+| Homepage banner (`K-25`) | Client will provide an original photograph. Commercial usage rights issue remains **open** until the existing third-party image (`kheyo.com`) is replaced or permission is confirmed. | Bundled `frontend/src/assets/Hero-image.jpeg` (verified on staging `b4dc8f0`); awaiting client-supplied original file. |
 
-## Pending client clarifications
+## Remaining open client & operational items
 
-| Area | Decision or information needed | Status |
+| Area | Item needed | Status |
 |---|---|---|
-| Free shipping boundary | Confirm whether orders of **exactly ₹999** qualify for free shipping (`>= ₹999`) or only orders strictly above ₹999 (`> ₹999`). | Awaiting client |
-| Indore local delivery | Confirm **Indore-specific delivery charges** (same ₹70 / free above ₹999 rule, reduced local fee, or local pickup). | Awaiting client |
-| Cancellation rules | Confirm **exact cancellation window** (12 hours vs 24 hours), exact trigger for **"customization work begins"**, and prepaid vs COD refund/fee terms. | Awaiting client |
-| Return deadline | Confirm **return request deadline** (e.g., within 24 hours, 48 hours, or 7 days of delivery) to submit an unboxing video. | Awaiting client |
-| Custom order COD | Confirm **COD eligibility for customized products** (prepaid-only, COD allowed, or partial advance). | Awaiting client |
-| Return shipping | Confirm **return shipping responsibility** (seller arranges/reimburses reverse pickup vs buyer pays) for damaged/defective/incorrect claims. | Awaiting client |
-| Post-dispatch transit | Confirm **estimated delivery time after dispatch** (transit days for Indore local vs Pan-India) for checkout and order status messaging. | Awaiting client |
-| Primary WhatsApp | Confirm **primary WhatsApp number** between `7803963389` and `9009762041` for `wa.me` links, Topbar, Footer, and Contact page. | Awaiting client |
-| Hero image rights (K-25) | Confirm **commercial usage rights/licensing** for the restored homepage hero photograph (`frontend/src/assets/Hero-image.jpeg`, originally sourced from third-party URL `https://www.kheyo.com/wp-content/uploads/2024/09/03e017acthumbnail.jpeg`), or supply an original brand-owned photo to replace it. | Awaiting client |
-| Store identity & policies | Confirm legal business name, registered/operating address in Indore, and approved public Privacy, Terms, Shipping, Cancellation, and Return & Refund policy text. | Awaiting Nisha |
-| Ownership & operations | Nominate the owner-admin identity and the person responsible for hosting, domain, database, media, payments and mail accounts, renewals and alerts. Keep credentials in provider settings. | Awaiting Nisha |
-| Launch scope | After acceptance testing, approve the launch payment methods, operating costs and go-live date. | Awaiting sign-off |
+| Homepage banner (`K-25`) | Replace `frontend/src/assets/Hero-image.jpeg` with client-provided original photograph (or confirm commercial rights). | **Open — awaiting client photo** |
+| Store identity & legal copy | Confirm legal/store name and Indore dispatch/business address for public Privacy, Terms, Shipping, Cancellation, and Return & Refund pages. | Awaiting Nisha |
+| Ownership & access (`K-01`) | Nominate Nisha’s Google owner account and verify first admin sign-in on staging. | Awaiting Nisha |
+| Live credentials & launch (`K-02`, `K-05`, `K-16`, `K-22`) | Client-owned hosting, database, Cloudinary, Resend mail domain, and live Razorpay merchant credentials; separate approval before enabling live payments or production deploy. | Awaiting sign-off |
 
 ---
 
-## Business requirements gap analysis
+## Gap analysis against finalized requirements
 
-> [!IMPORTANT]
-> Do not implement new shipping, cancellation, return, custom-order COD, or contact changes until the pending client clarifications above are confirmed.
-
-### 1. Delivery coverage & shipping pricing
-*Requirement: Pan-India delivery and local delivery in Indore; flat ₹70 shipping across India; free shipping on orders above ₹999.*
-
+### 1. Shipping & delivery
 - **Existing implementation:**
-  - [orderController.js](file:///c:/Karigari/Karigari-Development/backend/controllers/orderController.js#L11) hardcodes `FLAT_SHIPPING_RATE = 50` and assigns `shippingPrice = FLAT_SHIPPING_RATE` without inspecting order subtotal or address location.
-  - [Checkout.jsx](file:///c:/Karigari/Karigari-Development/frontend/src/components/Cart/Checkout.jsx#L12) hardcodes `SHIPPING_COST = 50` and displays `Rs 50` for all carts and addresses.
+  - [orderController.js](file:///c:/Karigari/Karigari-Development/backend/controllers/orderController.js#L11) hardcodes `FLAT_SHIPPING_RATE = 50`; `addOrderItems` sets `shippingPrice = FLAT_SHIPPING_RATE` regardless of subtotal or country.
+  - [Checkout.jsx](file:///c:/Karigari/Karigari-Development/frontend/src/components/Cart/Checkout.jsx#L12) hardcodes `SHIPPING_COST = 50` and computes `total = round2(subtotal + SHIPPING_COST)`.
   - [FeaturesSection.jsx](file:///c:/Karigari/Karigari-Development/frontend/src/components/Products/FeaturesSection.jsx#L15-L18), [ProductInfo.jsx](file:///c:/Karigari/Karigari-Development/frontend/src/components/product/ProductInfo.jsx#L48), and [CartDrawer.jsx](file:///c:/Karigari/Karigari-Development/frontend/src/components/Layout/CartDrawer.jsx#L53-L55) show generic `"Shipping charges are shown at checkout"` copy.
+  - [CustomCrochet.jsx](file:///c:/Karigari/Karigari-Development/frontend/src/pages/CustomCrochet.jsx#L6) states `"7–14 days"` instead of `5–10 business days`.
 - **Missing functionality:**
-  - Server-authoritative threshold calculation (`₹70` vs `₹0` around ₹999), Indore local rate handling, India-only/serviceability validation on `shippingAddress`, shared shipping quote/rules exposure for the frontend, and free-shipping threshold indicator in cart/checkout.
+  - Authoritative rule: `itemsSubtotal >= 999 ? 0 : 70` across India (including Indore); Pan-India address validation (country India / valid Indian PIN code check if enforced); free-shipping threshold indicator in cart/checkout; accurate dispatch timelines (`2–3` business days ready-made, `5–10` business days customized) and WhatsApp link (`+91 7803963389`) for delivery queries.
 - **Required modifications:**
-  - **Backend:** Add a shared shipping calculation helper in `orderController.js` (and expose shipping rules via `/api/orders/options` or a `/api/orders/quote` endpoint); validate serviceable country/state/city/postal code formats.
-  - **Frontend:** Replace hardcoded `SHIPPING_COST = 50` in `Checkout.jsx` with dynamic server-aligned calculation based on subtotal and city/Indore rule; update `CartDrawer.jsx`, `FeaturesSection.jsx`, `ProductInfo.jsx`, and a new Shipping Policy page.
-- **Dependencies:** Client confirmation on **exact ₹999 threshold** (`>=` vs `>`) and **Indore-specific delivery charges**.
-- **Acceptance criteria:** Cart/Checkout and persisted `Order.shippingPrice` match across subtotals below, equal to, and above ₹999 and across Indore vs rest-of-India addresses; unserviceable addresses are rejected with a clear validation error; unit and integration tests cover boundary totals.
+  - Shared shipping helper on backend (`calculateShipping(itemsSubtotal)`) + `/api/orders/options` returning shipping threshold/fee metadata; matching calculation & free-shipping progress/note in `Checkout.jsx` and `CartDrawer.jsx`; Pan-India address validation; dispatch timeline copy on `ProductInfo.jsx`, `CustomCrochet.jsx`, `FeaturesSection.jsx`, and `OrderDetailPage.jsx`.
 
-### 2. Dispatch timelines & customized / made-to-order products
-*Requirement: Ready-made items dispatched within 2–3 business days; customized or made-to-order products dispatched within 5–10 business days depending on design.*
-
+### 2. Payments (Razorpay-only; no COD in final website)
 - **Existing implementation:**
-  - [product.js](file:///c:/Karigari/Karigari-Development/backend/models/product.js) stores only `name, image, brand, category, description, price, countInStock, rating, numReviews`—no product type (`ready-made` vs `customized`/`made-to-order`) or dispatch lead-time fields.
-  - [productAdminRoutes.js](file:///c:/Karigari/Karigari-Development/backend/routes/productAdminRoutes.js) and [AdminProductsPage.jsx](file:///c:/Karigari/Karigari-Development/frontend/src/pages/AdminProductsPage.jsx) have no UI or API support for product type or lead time.
-  - [CustomCrochet.jsx](file:///c:/Karigari/Karigari-Development/frontend/src/pages/CustomCrochet.jsx#L6) is a static showcase page stating an outdated `"7–14 days"` estimate and linking to `/contact`.
-  - [orderController.js](file:///c:/Karigari/Karigari-Development/backend/controllers/orderController.js#L47) and [Checkout.jsx](file:///c:/Karigari/Karigari-Development/frontend/src/components/Cart/Checkout.jsx#L183-L207) allow `COD` for every cart without checking item customization status.
+  - [orderController.js](file:///c:/Karigari/Karigari-Development/backend/controllers/orderController.js#L47) accepts `paymentMethod === "COD"` unconditionally and only allows `"RazorpayTest"` when `sandboxPaymentsEnabled()` is true (`APP_ENV` in `development/staging/test`, `PAYMENTS_MODE === "test"`, `rzp_test_*`).
+  - [Checkout.jsx](file:///c:/Karigari/Karigari-Development/frontend/src/components/Cart/Checkout.jsx#L183-L207) initializes `paymentMethod` to `"COD"`, always displays the COD radio card, and redirects `RazorpayTest` orders to `/order/:id` to pay.
+  - [Footer.jsx](file:///c:/Karigari/Karigari-Development/frontend/src/components/Common/Footer.jsx#L80-L86) displays `COD` in supported payment methods.
+  - [razorpayServices.js](file:///c:/Karigari/Karigari-Development/backend/services/razorpayServices.js#L4-L22) currently only supports `RazorpayTest` (`rzp_test_*`), not a production `Razorpay` mode (`rzp_live_*` when separately enabled in production).
+  - [orderNotifications.js](file:///c:/Karigari/Karigari-Development/backend/services/orderNotifications.js#L9-L12) and [adminOrderRoutes.js](file:///c:/Karigari/Karigari-Development/backend/routes/adminOrderRoutes.js#L43-L46) **only enqueue customer/owner notifications when `paymentMethod === "COD"`**.
 - **Missing functionality:**
-  - Product classification (`ready-made` vs `customized`) and dispatch SLA metadata in DB/Admin; order-item lead-time snapshot; accurate dispatch & post-dispatch transit messaging on product, custom-order, checkout, and order-detail screens; COD gating for customized items if required.
+  - Removal of `COD` from final storefront checkout, order creation, and footer badges; clean Razorpay-only checkout flow (keeping Test Mode for staging while preventing live payments until approved); Razorpay order notifications triggered upon payment capture (and fulfillment updates for paid Razorpay orders); unpaid Razorpay reservation expiry/cleanup so abandoned checkouts do not permanently lock stock.
 - **Required modifications:**
-  - **Backend:** Extend `Product` schema, `productValidators.js`, and `productAdminRoutes.js` with `productType` / `isCustomizable` and `dispatchDaysMin`/`dispatchDaysMax`; snapshot lead-time/customization flag on `Order.orderItems`; enforce COD eligibility in `addOrderItems` and `/api/orders/options`.
-  - **Frontend:** Add classification/lead-time controls to `AdminProductsPage.jsx`; update `CustomCrochet.jsx` (`5–10 business days`), `ProductInfo.jsx`, `Checkout.jsx` (payment-method eligibility & dispatch estimate), and `OrderDetailPage.jsx`.
-- **Dependencies:** Client confirmation on **COD eligibility for customized products** and **estimated delivery time after dispatch**.
-- **Acceptance criteria:** Admin can mark products as ready-made (`2–3 business days`) or customized (`5–10 business days`); storefront and checkout display matching dispatch & delivery windows; if customized items forbid COD, both Checkout UI and `POST /api/orders` enforce it.
+  - Update `Checkout.jsx` to default to and require online Razorpay payment (and remove COD option/copy for the final store, while preserving clean fail-closed messaging if gateway config is disabled); update `Footer.jsx` to remove `COD`.
+  - Update `orderController.js` (`addOrderItems`), `razorpayServices.js`, and `paymentController.js` to reject `COD`, support Razorpay payment method cleanly (still gated by environment/test-mode safety), and enqueue `Placed`/confirmation notices on payment capture (`confirmCapture`) + fulfillment updates in `adminOrderRoutes.js`.
+  - Add reservation expiry / abandoned-payment stock release (or payment-first / timed-expiry cleanup) so failed/dismissed Razorpay modal attempts do not strand inventory.
+  - Update backend tests (`checkout.test.js`, `operations.test.js`, `testCheckoutIntegration.js`) for Razorpay-only validation and reservation release while preserving legacy order compatibility in admin/buyer views.
 
-### 3. Order cancellations
-*Requirement: Orders can be cancelled within 12–24 hours or before dispatch / customization work begins.*
-
+### 3. Cancellations (Manual support handling; no auto-cutoff)
 - **Existing implementation:**
-  - [adminOrderRoutes.js](file:///c:/Karigari/Karigari-Development/backend/routes/adminOrderRoutes.js#L67-L95) provides `PUT /api/admin/orders/:id/cancellation` (admin-only), which restores stock transactionally **only** for unpaid `COD` orders before `Shipped`/`Delivered`.
-  - [AdminOrdersPage.jsx](file:///c:/Karigari/Karigari-Development/frontend/src/pages/AdminOrdersPage.jsx#L50-L55) exposes the admin cancel form for eligible unpaid COD orders.
-  - [order.js](file:///c:/Karigari/Karigari-Development/backend/models/order.js#L82) tracks `fulfillmentStatus` (`Placed`, `Confirmed`, `Processing`, `Ready to ship`, `Shipped`, `Delivered`, `Cancelled`) with no explicit customization-started flag or `cancelledAt` timestamp.
-  - [OrderDetailPage.jsx](file:///c:/Karigari/Karigari-Development/frontend/src/pages/OrderDetailPage.jsx) and [checkoutRoutes.js](file:///c:/Karigari/Karigari-Development/backend/routes/checkoutRoutes.js) provide **no** customer cancellation route/button and **no** prepaid order cancellation/refund trigger.
+  - [adminOrderRoutes.js](file:///c:/Karigari/Karigari-Development/backend/routes/adminOrderRoutes.js#L67-L95) restricts `PUT /api/admin/orders/:id/cancellation` to **unpaid COD** orders (`order.paymentMethod !== "COD" || order.isPaid` throws 409).
+  - [AdminOrdersPage.jsx](file:///c:/Karigari/Karigari-Development/frontend/src/pages/AdminOrdersPage.jsx#L50-L55) hides the cancel form for non-COD or paid orders.
+  - [OrderDetailPage.jsx](file:///c:/Karigari/Karigari-Development/frontend/src/pages/OrderDetailPage.jsx) shows `cancellationReason` if present, with no support cancellation guidance.
 - **Missing functionality:**
-  - Customer-facing cancellation flow (or guided request) enforcing the confirmed hour window and pre-dispatch/pre-customization rule; explicit `customizationStarted` state/step; prepaid cancellation + refund initiation workflow; public Cancellation Policy text.
+  - Ability for admin/owner to manually cancel eligible **Razorpay** orders (unpaid abandoned orders, or paid orders before dispatch/customization work begins) with single-transaction stock restoration and refund coordination; clear manual support cancellation instructions (12–24h subject to dispatch status, before customization begins, via WhatsApp `+91 7803963389` or email) without any automatic cutoff timer.
 - **Required modifications:**
-  - **Backend:** Add cancellation eligibility helper (time window from `createdAt`, `fulfillmentStatus`, and customization state), customer `POST /api/orders/:id/cancel` (if self-service is enabled), `cancelledAt` / `cancelledBy` fields on `Order`, and prepaid refund handling in `adminOrderRoutes.js` / `paymentController.js`.
-  - **Frontend:** Show cancellation cutoff & cancel action (or pre-filled support action) on `OrderDetailPage.jsx`; update `AdminOrdersPage.jsx` to mark customization-started state and handle prepaid cancellations; publish Cancellation Policy page.
-- **Dependencies:** Client confirmation on **exact cancellation window (12h vs 24h)**, **exact definition/trigger of "customization work begins"**, and prepaid vs COD cancellation handling.
-- **Acceptance criteria:** Eligible orders cancel cleanly and restore stock once; orders past the window, shipped, or with customization started are blocked with clear error feedback; prepaid cancellations trigger/track the corresponding refund.
+  - Extend `PUT /api/admin/orders/:id/cancellation` and `AdminOrdersPage.jsx` so admin can cancel eligible pre-dispatch/pre-customization Razorpay orders (unpaid or paid), restore stock once, record `cancellationReason`, and note refund requirement (`5–7 business days`) when `isPaid` is true.
+  - Display manual support cancellation guidance + WhatsApp/email link on `OrderDetailPage.jsx` and public Cancellation Policy page (no automatic cutoff logic).
 
-### 4. Returns & exchanges (with unboxing video)
-*Requirement: Returns or exchanges are accepted only for damaged, defective, or incorrect items, with an unboxing video.*
-
+### 4. Returns, exchanges, refunds & consumer rights
 - **Existing implementation:**
-  - [ProductInfo.jsx](file:///c:/Karigari/Karigari-Development/frontend/src/components/product/ProductInfo.jsx#L61-L69) only displays `"For a question about a return, contact the shop with your order reference."`
-  - Neither [order.js](file:///c:/Karigari/Karigari-Development/backend/models/order.js), [adminOrderRoutes.js](file:///c:/Karigari/Karigari-Development/backend/routes/adminOrderRoutes.js), [OrderDetailPage.jsx](file:///c:/Karigari/Karigari-Development/frontend/src/pages/OrderDetailPage.jsx), nor [AdminOrdersPage.jsx](file:///c:/Karigari/Karigari-Development/frontend/src/pages/AdminOrdersPage.jsx) supports return/exchange requests, unboxing video evidence, or return lifecycle statuses.
+  - [ProductInfo.jsx](file:///c:/Karigari/Karigari-Development/frontend/src/components/product/ProductInfo.jsx#L61-L69) has a one-line accordion (`"For a question about a return, contact the shop with your order reference."`).
+  - [paymentController.js](file:///c:/Karigari/Karigari-Development/backend/controllers/paymentController.js#L82-L100) syncs Razorpay refund webhooks (`refund.created`, `refund.processed`, `refund.failed`), displayed on `OrderDetailPage.jsx` and `AdminOrdersPage.jsx`.
 - **Missing functionality:**
-  - Return/exchange request model & workflow, post-delivery submission deadline check against `deliveredAt`, unboxing video upload or structured support-channel submission tracking, admin approval/rejection & exchange/restock handling, and public Return & Exchange Policy page.
+  - Public Return, Exchange & Refund Policy page and `ProductInfo.jsx` / `OrderDetailPage.jsx` copy covering: damaged/defective/incorrect-only eligibility, contacting WhatsApp (`+91 7803963389`) within **48 hours of delivery** with a clear **unboxing video**, direct client-customer return shipping discussion, **5–7 business days** refund timeline, and explicit **non-restriction of mandatory consumer rights**.
+  - **Out of scope (explicitly excluded):** Do **not** build a separate in-app customer return request module or video-upload ticketing system.
 - **Required modifications:**
-  - **Backend:** Add `returnRequest` subdocument on `Order` (`status`, `type` return/exchange, `reason`, `videoUrl`/reference, `requestedAt`, `resolvedAt`) and customer/admin return routes enforcing `isDelivered` and the post-delivery deadline.
-  - **Frontend:** Add Return & Exchange Policy page; add eligible post-delivery return request UI (or guided WhatsApp/email submission with KG order reference and unboxing video instructions) on `OrderDetailPage.jsx`; add return review controls in `AdminOrdersPage.jsx`.
-- **Dependencies:** Client confirmation on **return request deadline**, **return shipping responsibility**, and whether unboxing videos are submitted via WhatsApp/email or uploaded directly in-app.
-- **Acceptance criteria:** Customers see the damaged/defective/incorrect + unboxing video policy before purchase and on delivered orders; requests outside the confirmed post-delivery window are rejected; admin can review and resolve return/exchange claims per order.
+  - Add public policy copy and WhatsApp CTA (`https://wa.me/917803963389`) with KG order reference guidance in `OrderDetailPage.jsx` (when delivered), `ProductInfo.jsx`, and policy pages. Keep Razorpay refund webhook sync as-is.
 
-### 5. Refunds (5–7 business days)
-*Requirement: Refunds processed within 5–7 business days.*
-
+### 5. Customer support & product metadata
 - **Existing implementation:**
-  - [paymentController.js](file:///c:/Karigari/Karigari-Development/backend/controllers/paymentController.js#L82-L100) syncs Razorpay `refund.created`, `refund.processed`, and `refund.failed` webhook events onto `Order.paymentResult` (`refundedAmount`, `refundStatus`).
-  - [OrderDetailPage.jsx](file:///c:/Karigari/Karigari-Development/frontend/src/pages/OrderDetailPage.jsx#L87), [AdminOrdersPage.jsx](file:///c:/Karigari/Karigari-Development/frontend/src/pages/AdminOrdersPage.jsx#L40), and [AdminHomePage.jsx](file:///c:/Karigari/Karigari-Development/frontend/src/pages/AdminHomePage.jsx#L29) display `refundStatus`/`refundedAmount` and net them from dashboard payments received.
-- **Missing functionality:**
-  - Public Refund Policy page stating the `5–7 business days` processing SLA, COD refund method handling (e.g., UPI/bank payout for approved damaged-item COD returns), and admin UI to initiate/record refunds without leaving the admin console (or documented Razorpay dashboard SOP).
+  - [ContactUs.jsx](file:///c:/Karigari/Karigari-Development/frontend/src/pages/ContactUs.jsx#L33-L54) contains placeholders (`hello@karigari.com`, `+91 99999 99999`, `Jaipur, Rajasthan, India`).
+  - [Footer.jsx](file:///c:/Karigari/Karigari-Development/frontend/src/components/Common/Footer.jsx#L44-L69) lacks `+91 9009762041`, `kanakkhitoliya123@gmail.com`, and policy page links.
+  - [emailTemplates.js](file:///c:/Karigari/Karigari-Development/backend/utils/emailTemplates.js#L178) links `mailto:${process.env.EMAIL_USER}` instead of the verified support email.
+  - [product.js](file:///c:/Karigari/Karigari-Development/backend/models/product.js) and [AdminProductsPage.jsx](file:///c:/Karigari/Karigari-Development/frontend/src/pages/AdminProductsPage.jsx) do not distinguish ready-made (`2–3` business days) vs customized (`5–10` business days) products.
 - **Required modifications:**
-  - **Backend:** Optional admin refund initiation endpoint via Razorpay SDK + COD refund status/reference fields on `Order`.
-  - **Frontend:** Add Refund Policy page and show expected `5–7 business days` timeline alongside pending refund statuses in `OrderDetailPage.jsx`.
-- **Dependencies:** Client confirmation on **cancellation terms**, **return shipping responsibility**, and Razorpay live merchant setup.
-- **Acceptance criteria:** Refund Policy clearly communicates `5–7 business days`; prepaid refund webhook tests pass; `OrderDetailPage.jsx` and `AdminHomePage.jsx` accurately reflect full/partial/pending refunds.
+  - Replace all placeholders in `ContactUs.jsx`, update `Footer.jsx` and `emailTemplates.js` with `+91 7803963389`, `+91 9009762041`, `kanakkhitoliya123@gmail.com`, and `Indore, Madhya Pradesh`; add optional `fulfillmentType` (`ready-made` / `customized`) on `Product` and `AdminProductsPage.jsx` so product detail and checkout accurately show `2–3` vs `5–10` business days dispatch SLA.
 
-### 6. Support channels, contact details & public policy pages
-*Requirement: WhatsApp/Call: 7803963389, 9009762041; Support email: kanakkhitoliya123@gmail.com; Indore location.*
+---
 
-- **Existing implementation:**
-  - [Topbar.jsx](file:///c:/Karigari/Karigari-Development/frontend/src/components/Layout/Topbar.jsx) and [Footer.jsx](file:///c:/Karigari/Karigari-Development/frontend/src/components/Common/Footer.jsx) show `7803963389` and `Indore, Madhya Pradesh`, but omit `9009762041`, `kanakkhitoliya123@gmail.com`, and policy page links.
-  - [ContactUs.jsx](file:///c:/Karigari/Karigari-Development/frontend/src/pages/ContactUs.jsx#L33-L54) contains **outdated placeholder data**: `hello@karigari.com`, `+91 99999 99999`, and `Jaipur, Rajasthan, India`.
-  - [App.jsx](file:///c:/Karigari/Karigari-Development/frontend/src/App.jsx) has no public routes for Shipping, Cancellation, Return & Refund, Privacy, or Terms policies.
-  - [orderNotifications.js](file:///c:/Karigari/Karigari-Development/backend/services/orderNotifications.js#L33) uses `ORDER_ALERT_EMAIL` and `EMAIL_FROM` from environment settings (requires staging/production alignment with `kanakkhitoliya123@gmail.com` or verified sender).
-- **Missing functionality:**
-  - Consistent real contact details across `ContactUs.jsx`, `Topbar.jsx`, `Footer.jsx`, and notification templates; dedicated public policy routes/pages.
-- **Required modifications:**
-  - **Frontend:** Update `ContactUs.jsx`, `Topbar.jsx`, and `Footer.jsx` with the confirmed primary WhatsApp link, both phone numbers (`7803963389`, `9009762041`), `kanakkhitoliya123@gmail.com`, and `Indore, Madhya Pradesh`; add policy routes in `App.jsx` and link them in `Footer.jsx` and `Checkout.jsx`.
-  - **Backend / Config:** Align `ORDER_ALERT_EMAIL` / support footer in `emailTemplates.js` when live mail is configured.
-- **Dependencies:** Client confirmation on **primary WhatsApp number** (`7803963389` vs `9009762041`) and approval of policy page text.
-- **Acceptance criteria:** Zero placeholder contact values (`hello@karigari.com`, `99999 99999`, `Jaipur`) remain; primary WhatsApp link, both phone numbers, and support email render and work across mobile/tablet/desktop; all policy links resolve with HTTP 200.
+## Dependency map: Shipping ↔ Checkout ↔ Order Creation ↔ Inventory ↔ Razorpay
+
+```text
+[Cart Items + Shipping Address]
+   │
+   ▼  (1) Shipping Calculation (Server-authoritative + matching UI preview)
+   │      itemsSubtotal = sum(DB product.price * qty)
+   │      shippingPrice = itemsSubtotal >= 999 ? 0 : 70   (Pan-India incl. Indore)
+   │      totalPrice    = itemsSubtotal + shippingPrice
+   ▼
+[Checkout Step -> POST /api/orders]
+   │  • Validates India shipping address & item stock
+   │  • Rejects COD (Razorpay-only; test mode in staging until live approved)
+   │  • Creates Order (isPaid: false) + atomically reserves/deducts countInStock
+   │
+   ├─────────────────────────────────────────────────────────────────┐
+   ▼  (2) Razorpay Gateway Order                                     ▼  (3) Unpaid Reservation Expiry
+[POST /api/payment/create-order]                             [Abandoned / Dismissed Modal]
+   │  • Uses persisted order.totalPrice * 100 (paise)           • Must release reserved stock &
+   │  • Binds amount, INR currency, receipt=order._id             mark expired if unpaid past TTL,
+   ▼                                                              so abandoned checkouts never lock stock
+[Razorpay Checkout Modal -> verify-payment / webhook]
+   │  • matchesCapturedPayment checks exact totalPrice * 100
+   │  • Sets isPaid=true, paidAt, razorpayPaymentId
+   │  • Enqueues "Placed" customer & owner emails (fixing COD-only gate)
+   ▼
+[Admin Fulfillment & Manual Support Cancellation]
+   • Fulfillment steps trigger customer notices (not COD-only)
+   • Admin can manually cancel eligible pre-dispatch / pre-customization
+     Razorpay orders, restore stock once, and coordinate 5–7 day refund
+```
+
+Key cross-module dependencies:
+1. **Shipping calculation → Razorpay integrity:** `paymentController.js` (`createGatewayOrder` & `matchesCapturedPayment`) binds Razorpay's `amount` directly to `order.totalPrice * 100`. Therefore, the `₹70` / `₹999` free-shipping rule MUST be computed server-side at `Order` creation and mirrored identically in `Checkout.jsx` before payment starts.
+2. **Razorpay-only → Inventory reservation:** Because `addOrderItems` deducts `Product.countInStock` when creating the `Order` before payment capture, removing COD makes **unpaid Razorpay reservation expiry/cancellation** mandatory; otherwise every dismissed Razorpay popup permanently locks product stock.
+3. **Razorpay-only → Order notifications:** `orderNotifications.js` and `adminOrderRoutes.js` currently enqueue notices only for `COD`. Switching to Razorpay-only requires moving `"Placed"` notifications to payment capture (`confirmCapture`) and removing the `paymentMethod === "COD"` guard on fulfillment notifications.
+4. **Manual cancellation → Paid Razorpay orders & stock:** `adminOrderRoutes.js` currently forbids cancelling paid or non-COD orders; manual support cancellations (`12–24h` before dispatch/customization) require permitting admin cancellation on eligible Razorpay orders with transactional stock restoration and refund status tracking.
+
+---
+
+## Phased implementation plan (awaiting approval)
+
+### Phase 1 — Support channels, public policies & copy alignment
+- **Scope:** Replace placeholders in `ContactUs.jsx` (`+91 7803963389` primary WhatsApp, `+91 9009762041`, `kanakkhitoliya123@gmail.com`, Indore); update `Footer.jsx` (add secondary phone, email, policy links, remove `COD` badge) and `emailTemplates.js`; update `CustomCrochet.jsx` (`5–10 business days`), `FeaturesSection.jsx`, `ProductInfo.jsx`, and `OrderDetailPage.jsx` (WhatsApp support CTA for delivery queries, manual cancellation, and 48h damaged/defective/incorrect + unboxing video returns); add public Policy routes (`Shipping`, `Cancellation`, `Return & Refund` with consumer-rights non-waiver, `Privacy`, `Terms`).
+- **Acceptance criteria:** Zero placeholder contacts (`hello@karigari.com`, `99999 99999`, `Jaipur`) or `COD` badge remain; all policy routes return 200 and pass `eslint .`, `vite build`, and mobile/tablet/desktop layout checks; no separate return-request module is built.
+
+### Phase 2 — Authoritative shipping rules & dispatch lead-time metadata
+- **Scope:** Implement `itemsSubtotal >= 999 ? 0 : 70` (Pan-India including Indore) in a shared backend helper + `/api/orders/options` + `orderController.js` (`addOrderItems`), validate India shipping addresses, and mirror the exact rule and free-shipping message in `Checkout.jsx` and `CartDrawer.jsx`. Add optional `fulfillmentType` (`ready-made` 2–3 business days vs `customized` 5–10 business days) on `Product`, `AdminProductsPage.jsx`, `ProductInfo.jsx`, and `OrderDetailPage.jsx`.
+- **Acceptance criteria:** Orders with `itemsSubtotal` of `₹998` charge `₹70` shipping; `₹999` and `₹1000` charge `₹0` shipping; Checkout UI and `Order.shippingPrice` match in every case; ready-made and customized items display `2–3` and `5–10` business days dispatch SLAs respectively; unit + integration tests pass on boundary totals.
+
+### Phase 3 — Razorpay-only checkout, inventory reservation expiry & notifications
+- **Scope:** Remove COD from customer checkout (`Checkout.jsx`) and reject `COD` in `addOrderItems` (while keeping existing historical COD orders readable in `OrderDetailPage` and `AdminOrdersPage`); gate Razorpay payment mode cleanly (`RazorpayTest` in staging; production live-mode plumbing kept disabled until separate approval); trigger customer/owner `"Placed"` notifications on Razorpay `confirmCapture` and fulfillment notifications for paid Razorpay orders; implement timed reservation expiry / release on unpaid abandoned Razorpay orders.
+- **Acceptance criteria:** COD cannot be selected in UI or submitted via `POST /api/orders`; Razorpay Test Mode checkout binds the `₹70`/`₹999` total, captures payment, sends/queues confirmation notices, and releases stock if an unpaid order expires or is cancelled; backend test suite and disposable replica-set integration script pass.
+
+### Phase 4 — Manual support cancellation for Razorpay orders & refund tracking
+- **Scope:** Update `PUT /api/admin/orders/:id/cancellation` and `AdminOrdersPage.jsx` so admin can manually cancel eligible pre-dispatch / pre-customization Razorpay orders (unpaid or paid) with transactional stock restoration and clear refund-pending status (`5–7 business days` SLA displayed on `OrderDetailPage.jsx`), with **no** arbitrary automatic cancellation cutoff.
+- **Acceptance criteria:** Admin can cancel an eligible pre-dispatch Razorpay order once (restoring stock once and recording reason); shipped/delivered or already-cancelled orders are rejected cleanly; Razorpay refund webhook (`refund.processed`) reconciles `Order.paymentResult` and `AdminHomePage` revenue totals.
+
+### Phase 5 — Original hero banner & hosted staging acceptance
+- **Scope:** Replace `frontend/src/assets/Hero-image.jpeg` once the client supplies the original photograph (closing `K-25`), run full staging acceptance (K-26/K-21/checkout/Razorpay Test Mode/webhook/expiry/cancellation/refund/OAuth/Cloudinary/mail), and verify mobile/tablet/desktop responsiveness before any promotion approval.
+- **Acceptance criteria:** Original brand-owned hero image renders across viewports with `K-25` rights closed; all staging acceptance gates pass cleanly; live payments and production remain untouched until separate sign-off.

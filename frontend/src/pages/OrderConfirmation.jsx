@@ -44,24 +44,33 @@ const OrderConfirmation = () => {
             <div className="flex items-center justify-center gap-2 mb-2">
               <Sparkles className="w-5 h-5 text-orange-500" />
               <h2 className="text-4xl font-bold bg-gradient-to-r from-orange-600 via-rose-600 to-pink-600 bg-clip-text text-transparent">
-                Order Received
+                {order.isPaid ? "Order Confirmed" : order.fulfillmentStatus === "Cancelled" ? "Order Cancelled" : "Payment Pending"}
               </h2>
               <Sparkles className="w-5 h-5 text-pink-500" />
             </div>
             <p className="text-gray-600 text-base">
-              You can check the latest status in your order details.
+              {order.isPaid
+                ? "Payment verified. Ready-made items dispatch in 2–3 business days; customized items in 5–10 business days."
+                : "Complete or verify your Razorpay payment from Order Details."}
             </p>
           </div>
 
           {/* Order ID Card */}
-          <div className="bg-gradient-to-br from-orange-50 to-pink-50 rounded-2xl p-5 mb-5 border-2 border-orange-200/50 shadow-sm">
-            <div className="flex items-center justify-between mb-2">
+          <div className="bg-gradient-to-br from-orange-50 to-pink-50 rounded-2xl p-5 mb-5 border-2 border-orange-200/50 shadow-sm space-y-2">
+            <div className="flex items-center justify-between mb-1">
               <span className="text-sm font-semibold text-gray-600 uppercase tracking-wide">Order ID</span>
               <Package className="w-5 h-5 text-orange-500" />
             </div>
             <p className="font-bold text-3xl bg-gradient-to-r from-orange-600 to-pink-600 bg-clip-text text-transparent tracking-wide">
               {order.orderReference || orderId}
             </p>
+            <div className="text-sm text-gray-700 pt-2 border-t border-orange-200/50 space-y-1">
+              <p><span className="font-semibold">Payment Status:</span> {order.isPaid ? "Paid" : order.paymentResult?.status === "failed" ? "Failed" : order.fulfillmentStatus === "Cancelled" ? "Cancelled" : "Pending"}</p>
+              <p><span className="font-semibold">Total Paid / Payable:</span> ₹{order.totalPrice}</p>
+              {order.paymentResult?.razorpayPaymentId && (
+                <p className="break-all"><span className="font-semibold">Transaction ID:</span> {order.paymentResult.razorpayPaymentId}</p>
+              )}
+            </div>
           </div>
 
           {/* Action Buttons */}
