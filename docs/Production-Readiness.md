@@ -41,6 +41,10 @@
 | Current complete dependency scan | Blocked | Registry unavailable. Removed the previously matched Cloudinary package, but this is not a clean scan of the remaining dependency tree. |
 | Razorpay gateway, interrupted callback, refund, mail, Cloudinary persistence, Google OAuth and restore rehearsal | Not Tested | No live service calls or real customer data used; use the approved staging checklist below. |
 
+## Development preservation
+
+On 9 December 2026, all 9,717 original source paths matched the saved baseline 4fed607 using Git content hashes. The development branch passed git fsck. A complete local Git bundle through 7c5458d passed git bundle verify. GitHub read access succeeded and confirmed main at 618a9ff. The development branch has its own Vercel preview exclusion.
+
 ## Staging provisioning record
 
 | Component | Verified on 9 December 2026 | Next dependency |
