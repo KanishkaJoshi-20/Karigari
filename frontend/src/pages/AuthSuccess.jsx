@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useDispatch } from "react-redux";
 import { toast } from "sonner";
@@ -24,14 +24,14 @@ const AuthSuccess = () => {
   const navigate = useNavigate();
   const dispatch = useDispatch();
 
+  // StrictMode repeats the effect after the URL has already been cleared.
+  const [code] = useState(() => new URLSearchParams(window.location.search).get("code"));
   useEffect(() => {
-    const searchParams = new URLSearchParams(window.location.search);
-    const code = searchParams.get("code");
-    const errorMsg = searchParams.get("error");
+    const errorMsg = new URLSearchParams(window.location.search).get("error");
 
     if (errorMsg) {
       window.history.replaceState({}, document.title, window.location.pathname);
-      toast.error(`Login failed: ${errorMsg}`);
+      toast.error("Google sign-in failed. Please try again.");
       navigate("/login", { replace: true });
       return;
     }
@@ -58,7 +58,6 @@ const AuthSuccess = () => {
       })
       .catch((error) => {
         if (cancelled) return;
-        console.error("Auth success error:", error);
         toast.error(error?.response?.data?.message || "Failed to complete login");
         navigate("/login", { replace: true });
       });
@@ -66,7 +65,7 @@ const AuthSuccess = () => {
     return () => {
       cancelled = true;
     };
-  }, [navigate, dispatch]);
+  }, [navigate, dispatch, code]);
 
   return (
     <div className="min-h-screen flex items-center justify-center">

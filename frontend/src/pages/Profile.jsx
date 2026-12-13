@@ -2,7 +2,6 @@ import { useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useSelector, useDispatch } from "react-redux";
 import { logout, getUserProfile } from "../redux/slices/authSlice";
-import { clearCart } from "../redux/slices/cartSlice";
 import MyOrders from "./MyOrderPage";
 import { User, Mail, LogOut, Settings } from "lucide-react";
 
@@ -25,7 +24,6 @@ const Profile = () => {
 
   const handleLogout = () => {
     dispatch(logout());
-    dispatch(clearCart());
     navigate("/login");
   };
 

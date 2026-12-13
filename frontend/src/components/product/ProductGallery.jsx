@@ -1,5 +1,6 @@
 import React from 'react';
 import { useDispatch, useSelector } from 'react-redux';
+import { toast } from 'sonner';
 import { getImageUrl } from '../../utils/getImageUrl';
 import { toggleWishlist } from '../../redux/slices/wishlistSlice';
 
@@ -32,7 +33,7 @@ export default function ProductGallery({ product, mainImage, setMainImage }) {
     const handleWishlistClick = (e) => {
         e.preventDefault();
         if (product) {
-            dispatch(toggleWishlist(product));
+            dispatch(toggleWishlist(product)).unwrap().catch((msg) => toast.error(msg));
         }
     };
 
@@ -58,13 +59,16 @@ export default function ProductGallery({ product, mainImage, setMainImage }) {
             </div>
             <div className="flex gap-3 overflow-x-auto no-scrollbar pb-2">
                 {displayImages.map((img, idx) => (
-                    <div 
+                    <button
                         key={idx}
+                        type="button"
+                        aria-label={`View ${product?.name || "product"} image ${idx + 1}`}
+                        aria-current={currentMainImage === img ? "true" : undefined}
                         onClick={() => setMainImage(img)}
-                        className={`w-20 h-20 shrink-0 rounded-lg overflow-hidden border-2 cursor-pointer ${currentMainImage === img ? 'border-primary' : 'border-transparent border-slate-200'}`}
+                        className={`w-20 h-20 shrink-0 rounded-lg overflow-hidden border-2 cursor-pointer ${currentMainImage === img ? 'border-primary' : 'border-slate-200'}`}
                     >
-                        <img className="w-full h-full object-cover" src={img} alt={`Thumbnail ${idx}`} />
-                    </div>
+                        <img className="w-full h-full object-cover" src={img} alt={`${product?.name || "Product"} thumbnail ${idx + 1}`} />
+                    </button>
                 ))}
             </div>
         </div>

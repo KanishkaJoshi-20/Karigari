@@ -7,15 +7,16 @@ import {
 
 const router = express.Router();
 
-router.use("/google", (_req, res, next) => process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET ? next() : res.status(503).send("Google sign-in is currently unavailable."));
+const googleEnabled = () => Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
+router.get("/options", (_req, res) => res.json({ google: googleEnabled() }));
+router.use("/google", (_req, res, next) => googleEnabled() ? next() : res.status(503).send("Google sign-in is currently unavailable."));
 
 // Initiate Google OAuth login
 router.get(
   "/google",
   passport.authenticate("google", {
     scope: ["profile", "email"], // Ensure email scope is here
-    accessType: "offline",
-    prompt: "consent", // Force consent screen to appear
+    prompt: "select_account",
   })
 );
 
@@ -27,10 +28,7 @@ router.get("/google/callback", (req, res, next) => {
     { session: false },
     (err, user) => {
       if (err || !user) {
-        const errorMsg = encodeURIComponent(
-          err?.message || "authentication_failed"
-        );
-        return res.redirect(`${frontendUrl}/login?error=${errorMsg}`);
+        return res.redirect(frontendUrl + "/login?error=google_signin_failed");
       }
       req.user = user;
       return googleAuthCallback(req, res, next);

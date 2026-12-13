@@ -25,7 +25,7 @@ export async function deliverNextNotice() {
     $set: { "notifications.$.lease": lease, "notifications.$.status": "sending",
       "notifications.$.dueAt": new Date(Date.now() + 120000) },
     $inc: { "notifications.$.attempts": 1 }
-  }, { new: true });
+  }, { returnDocument: "after" });
   if (!order) return false;
   const item = order.notifications.find(n => n.lease === lease);
   const match = { _id: order._id, notifications: { $elemMatch: { _id: item._id, lease } } };

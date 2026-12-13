@@ -1,6 +1,6 @@
 import { apiOrigin } from "../api/apiOrigin";
 export const getImageUrl = (imagePath) => {
-  if (!imagePath) return "https://via.placeholder.com/300";
+  if (!imagePath || imagePath === "/uploads/sample.jpg") return "/productImg/placeholder.svg";
   
   if (imagePath.startsWith("http://")) {
     imagePath = imagePath.replace("http://", "https://");

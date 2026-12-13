@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
+import { toast } from 'sonner';
 import { getImageUrl } from '../../utils/getImageUrl';
 import { toggleWishlist } from '../../redux/slices/wishlistSlice';
 export default function RelatedProducts({ products }) {
@@ -28,7 +29,7 @@ export default function RelatedProducts({ products }) {
                                     aria-label={wishlistItems?.some(item => item._id === product._id) ? `Remove ${product.name} from wishlist` : `Add ${product.name} to wishlist`}
                                     onClick={(e) => {
                                         e.preventDefault();
-                                        dispatch(toggleWishlist(product));
+                                        dispatch(toggleWishlist(product)).unwrap().catch((msg) => toast.error(msg));
                                     }}
                                     className="absolute top-2 right-2 p-1.5 bg-white/80 backdrop-blur-md rounded-full shadow-sm hover:scale-110 transition-transform z-10"
                                 >

@@ -14,13 +14,16 @@ import generateToken from "../utils/generateToken.js";
 
 function reply() { return { code: 200, status(n){this.code=n;return this;}, json(v){this.value=v;return this;},sendStatus(n){this.code=n;return this;} }; }
 test("PNG signature is required and a successful upload preserves the returned HTTPS image URL", async t => {
-  const keys=["CLOUDINARY_CLOUD_NAME","CLOUDINARY_API_KEY","CLOUDINARY_API_SECRET"];
+  const keys=["APP_ENV","STAGING_CLOUDINARY_CLOUD_NAME","CLOUDINARY_CLOUD_NAME","CLOUDINARY_API_KEY","CLOUDINARY_API_SECRET"];
   const original=keys.map(k=>process.env[k]);
   t.after(()=>keys.forEach((k,i)=>{ if(original[i] === undefined) delete process.env[k]; else process.env[k]=original[i]; }));
   keys.forEach(k=>{process.env[k]="synthetic-fixture";});
   const file={buffer:Buffer.from("89504e470d0a1a0a00000000","hex"),mimetype:"image/png"};
   assert.ok(hasImageSignature(file)); assert.equal(hasImageSignature({...file,mimetype:"image/jpeg"}),false);
+  process.env.APP_ENV="staging";
   const url=await uploadProductImage(file,async (path,request)=>{
+    assert.equal(request.body.get("folder"),"karigari-staging/products");
+    assert.equal(request.body.get("overwrite"),"false");
     assert.equal(new URL(path).hostname,"api.cloudinary.com");
     assert.equal(request.method,"POST");assert.ok(request.body.get("file"));assert.ok(request.body.get("signature"));
     return {ok:true,json:async()=>({resource_type:"image",format:"png",secure_url:"https://example.invalid/fixture.png"})};
@@ -158,7 +161,7 @@ test("syncOrderRefunds reconciles full processed refund status and amount", asyn
   const mockClient = {
     payments: {
       fetchMultipleRefund: async () => ({
-        items: [{ id: "rfnd_1", amount: 100000, status: "processed" }],
+        items: [{ id: "rfnd_1", payment_id: "pay_ref_1", currency: "INR", amount: 100000, status: "processed" }],
       }),
     },
   };
@@ -166,4 +169,27 @@ test("syncOrderRefunds reconciles full processed refund status and amount", asyn
   assert.deepEqual(summary, { refundedAmount: 100000, refundStatus: "Refunded" });
   assert.equal(savedUpdate["paymentResult.refundedAmount"], 100000);
   assert.equal(savedUpdate["paymentResult.refundStatus"], "Refunded");
+});
+
+test("unconfigured Cloudinary upload fails cleanly with statusCode 503", async t => {
+  const keys = ["CLOUDINARY_CLOUD_NAME", "CLOUDINARY_API_KEY", "CLOUDINARY_API_SECRET"];
+  const original = keys.map((k) => process.env[k]);
+  t.after(() => keys.forEach((k, i) => { if (original[i] === undefined) delete process.env[k]; else process.env[k] = original[i]; }));
+  keys.forEach((k) => { delete process.env[k]; });
+  const file = { buffer: Buffer.from("89504e470d0a1a0a00000000", "hex"), mimetype: "image/png" };
+  await assert.rejects(
+    () => uploadProductImage(file),
+    (err) => err.statusCode === 503 && /not configured/i.test(err.message)
+  );
+});
+
+test("refund sync counts a partial refund once and rejects foreign or excessive amounts", async t => {
+  const order = new Order({paymentMethod:"RazorpayTest", isPaid:true, totalPrice:100, paymentResult:{razorpayPaymentId:"pay_test"}});
+  const refund = {id:"rfnd_a", payment_id:"pay_test", currency:"INR", amount:4000, status:"processed"};
+  const sync = items => syncOrderRefunds(order, {payments:{fetchMultipleRefund:async()=>({items})}});
+  const writes = t.mock.method(Order, "updateOne", async () => ({modifiedCount:1}));
+  assert.deepEqual(await sync([refund,refund]), {refundedAmount:4000,refundStatus:"Partially refunded"});
+  await assert.rejects(sync([{...refund,payment_id:"other"}]), /Invalid refund/);
+  await assert.rejects(sync([{...refund,amount:10001}]), /exceeds/);
+  assert.equal(writes.mock.callCount(),1);
 });

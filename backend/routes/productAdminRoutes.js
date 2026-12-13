@@ -16,7 +16,7 @@ router.use(protect, admin);
 router.post("/", validateCreateProduct, validate, asyncHandler(async (req, res, next) => {
   const payload = {
     name: req.body.name || "Sample Crochet Product",
-    image: req.body.image || "/uploads/sample.jpg",
+    image: req.body.image || "/productImg/placeholder.svg",
     brand: req.body.brand || "Karigari",
     category: req.body.category || "Handmade",
     description: req.body.description || "Handcrafted crochet product.",
@@ -76,7 +76,7 @@ router.put("/:id", validateProductId, validateUpdateProduct, validate, asyncHand
   }
 
   const updatedProduct = await Product.findByIdAndUpdate(id, updates, {
-    new: true,
+    returnDocument: "after",
     runValidators: true,
   });
 

@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import Order from "../models/order.js";
 import User from "../models/user.js";
 import { captureNotices, mailDeliveryActive } from "../services/orderNotifications.js";
@@ -10,7 +11,12 @@ export function requireSandbox(_req, res, next) {
 }
 
 async function ownedOrder(req, res) {
-  const order = await Order.findOne({ _id: req.body.orderId, user: req.user._id, paymentMethod: "RazorpayTest" });
+  const id = req.body?.orderId;
+  if (!mongoose.isObjectIdOrHexString(id)) {
+    res.status(400).json({ message: "Invalid order reference." });
+    return null;
+  }
+  const order = await Order.findOne({ _id: id, user: req.user._id, paymentMethod: "RazorpayTest" });
   if (!order) res.status(404).json({ message: "Payable test order not found." });
   return order;
 }
@@ -24,7 +30,9 @@ function buildPrefill(order, user) {
 }
 
 export async function createGatewayOrder(req, res) {
-  await releaseExpiredReservations({ orderId: req.body?.orderId });
+  const owned = await ownedOrder(req, res);
+  if (!owned) return;
+  await releaseExpiredReservations({ orderId: owned._id });
   const order = await ownedOrder(req, res);
   if (!order) return;
   if (order.isPaid) return res.status(409).json({ message: "This order has already been paid." });
@@ -88,28 +96,34 @@ async function resolveCustomerEmail(order) {
   return userDoc?.email || null;
 }
 
+async function recordLateCapture(orderId, payment) {
+  const lateUpdated = await Order.updateOne(
+    {
+      _id: orderId,
+      isPaid: false,
+      fulfillmentStatus: "Cancelled",
+      "paymentResult.razorpayOrderId": payment.order_id,
+    },
+    {
+      $set: {
+        isPaid: true,
+        paidAt: new Date(),
+        "paymentResult.razorpayPaymentId": payment.id,
+        "paymentResult.status": "captured_needs_refund",
+        "paymentResult.refundStatus": "Refund pending",
+        "paymentResult.lastEvent": "late_capture_after_cancel",
+      },
+    }
+  );
+  if (lateUpdated.modifiedCount === 1) return true;
+  return Boolean(await Order.exists({ _id: orderId, isPaid: true, "paymentResult.razorpayPaymentId": payment.id }));
+}
+
 export async function confirmCapture(order, payment) {
   if (!matchesCapturedPayment(order, payment)) return false;
 
   if (order.fulfillmentStatus === "Cancelled") {
-    const lateUpdated = await Order.updateOne(
-      {
-        _id: order._id,
-        isPaid: false,
-        "paymentResult.razorpayOrderId": payment.order_id,
-      },
-      {
-        $set: {
-          isPaid: true,
-          paidAt: new Date(),
-          "paymentResult.razorpayPaymentId": payment.id,
-          "paymentResult.status": "captured_needs_refund",
-          "paymentResult.lastEvent": "late_capture_after_cancel",
-        },
-      }
-    );
-    if (lateUpdated.modifiedCount === 1) return true;
-    return Boolean(await Order.exists({ _id: order._id, isPaid: true, "paymentResult.razorpayPaymentId": payment.id }));
+    return recordLateCapture(order._id, payment);
   }
 
   const email = await resolveCustomerEmail(order);
@@ -126,25 +140,28 @@ export async function confirmCapture(order, payment) {
     ...(notices.length > 0 ? { $push: { notifications: { $each: notices } } } : {}),
   };
 
+  // Require non-cancelled fulfillment atomically so a concurrent expiry cannot be overwritten as "captured".
   const updated = await Order.updateOne(
     {
       _id: order._id,
       isPaid: false,
+      fulfillmentStatus: { $ne: "Cancelled" },
       "paymentResult.razorpayOrderId": payment.order_id,
     },
     update
   );
   if (updated.modifiedCount === 1) return true;
-  return Boolean(await Order.exists({ _id: order._id, isPaid: true, "paymentResult.razorpayPaymentId": payment.id }));
+  return recordLateCapture(order._id, payment);
 }
 
 async function recordFailureForOrder(order, payment) {
-  if (!payment?.id || order.isPaid || payment.order_id !== order.paymentResult?.razorpayOrderId || payment.status !== "failed") {
+  if (!payment?.id || !payment.order_id || order.isPaid || order.fulfillmentStatus === "Cancelled" ||
+      payment.order_id !== order.paymentResult?.razorpayOrderId || payment.status !== "failed") {
     return false;
   }
   const reason = payment.error_description || payment.error_reason || "Payment failed";
-  await Order.updateOne(
-    { _id: order._id, isPaid: false, "paymentResult.razorpayOrderId": payment.order_id },
+  const saved = await Order.updateOne(
+    { _id: order._id, isPaid: false, fulfillmentStatus: { $ne: "Cancelled" }, "paymentResult.razorpayOrderId": payment.order_id },
     {
       $set: {
         "paymentResult.razorpayPaymentId": payment.id,
@@ -154,7 +171,7 @@ async function recordFailureForOrder(order, payment) {
       },
     }
   );
-  return true;
+  return saved.matchedCount !== 0;
 }
 
 export async function verifyCheckout(req, res) {
@@ -181,7 +198,7 @@ export async function verifyCheckout(req, res) {
   });
 }
 
-export async function recordFailedPayment(req, res, client = gateway()) {
+export async function recordFailedPayment(req, res, client) {
   const order = await ownedOrder(req, res);
   if (!order) return;
   if (order.isPaid) return res.json({ paid: true, recorded: false });
@@ -189,7 +206,7 @@ export async function recordFailedPayment(req, res, client = gateway()) {
   if (typeof paymentId !== "string" || !paymentId.trim()) {
     return res.status(400).json({ message: "Payment reference is required." });
   }
-  const payment = await client.payments.fetch(paymentId.trim());
+  const payment = await (client ?? gateway()).payments.fetch(paymentId.trim());
   const recorded = await recordFailureForOrder(order, payment);
   return res.json({ paid: false, recorded, status: recorded ? "failed" : order.paymentResult?.status || "pending" });
 }
@@ -197,14 +214,26 @@ export async function recordFailedPayment(req, res, client = gateway()) {
 export async function syncOrderRefunds(order, client = gateway()) {
   const paymentId = order.paymentResult?.razorpayPaymentId;
   if (!paymentId) return null;
-  const refunds = [];
+  if (!order.isPaid || order.paymentMethod !== "RazorpayTest") return null;
+  const unique = new Map();
   for (let skip = 0; ; skip += 100) {
     const page = await client.payments.fetchMultipleRefund(paymentId, { count: 100, skip });
-    refunds.push(...page.items);
+    const before = unique.size;
+    for (const refund of page.items) {
+      if (!refund.id || refund.payment_id !== paymentId || refund.currency !== "INR" ||
+          !Number.isSafeInteger(refund.amount) || refund.amount <= 0 ||
+          !["pending", "processed", "failed"].includes(refund.status)) {
+        throw new Error("Invalid refund details from gateway");
+      }
+      unique.set(refund.id, refund);
+    }
+    if (page.items.length >= 100 && before === unique.size) throw new Error("Repeated refund page");
     if (page.items.length < 100) break;
   }
+  const refunds = [...unique.values()];
   if (!refunds.length) return null;
   const amount = refunds.filter((r) => r.status === "processed").reduce((sum, r) => sum + r.amount, 0);
+  if (amount > Math.round(order.totalPrice * 100)) throw new Error("Refund exceeds order total");
   const status =
     amount >= Math.round(order.totalPrice * 100)
       ? "Refunded"
@@ -216,6 +245,7 @@ export async function syncOrderRefunds(order, client = gateway()) {
   await Order.updateOne(
     {
       _id: order._id,
+      isPaid: true, paymentMethod: "RazorpayTest", "paymentResult.razorpayPaymentId": paymentId,
       $or: [{ "paymentResult.refundedAmount": null }, { "paymentResult.refundedAmount": { $lte: amount } }],
     },
     { $set: { "paymentResult.refundedAmount": amount, "paymentResult.refundStatus": status } }

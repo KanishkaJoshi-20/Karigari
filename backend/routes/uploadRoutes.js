@@ -9,8 +9,12 @@ router.post("/", protect, admin, upload.single("image"), async (req, res) => {
   try {
     const image = await uploadProductImage(req.file);
     return res.status(201).json({ image, message: "Image uploaded successfully" });
-  } catch {
-    return res.status(502).json({ message: "Image storage is unavailable. Try again." });
+  } catch (err) {
+    const status = err?.statusCode === 503 ? 503 : 502;
+    console.error("[Upload] Image upload failed:", err?.message || "unknown error");
+    return res.status(status).json({
+      message: status === 503 ? "Image storage is not configured." : "Image storage is unavailable. Try again.",
+    });
   }
 });
 router.use((err, _req, res, next) => {

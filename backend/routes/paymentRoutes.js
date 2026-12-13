@@ -7,6 +7,7 @@ const router = express.Router();
 router.use(protect, requireSandbox);
 router.post("/create-order", asyncHandler(createGatewayOrder));
 router.post("/verify-payment", asyncHandler(verifyCheckout));
-router.post("/failed", asyncHandler(recordFailedPayment));
+// Express supplies next as argument three, which the controller reserves for a test client.
+router.post("/failed", asyncHandler((req, res) => recordFailedPayment(req, res)));
 router.post("/reconcile", asyncHandler(reconcile));
 export default router;

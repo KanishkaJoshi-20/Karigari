@@ -1,5 +1,6 @@
 import Product from "../models/product.js";
 import asyncHandler from "../middleware/asyncHandler.js";
+import { releaseExpiredReservationsIfDue } from "../services/reservationService.js";
 
 // Utility to replace missing/dummy local images with a robust generated placeholder
 const formatProductImage = (productDoc) => {
@@ -12,6 +13,7 @@ const formatProductImage = (productDoc) => {
 };
 
 export const getProducts = asyncHandler(async (req, res, next) => {
+  await releaseExpiredReservationsIfDue().catch(() => 0);
   const { keyword, category, sort, page: queryPage, limit: queryLimit } = req.query;
 
   // Build the dynamic filter
@@ -68,6 +70,7 @@ export const getProducts = asyncHandler(async (req, res, next) => {
 });
 
 export const getProductById = asyncHandler(async (req, res, next) => {
+  await releaseExpiredReservationsIfDue().catch(() => 0);
   const product = await Product.findById(req.params.id);
   if (!product) {
     res.status(404);

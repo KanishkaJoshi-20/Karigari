@@ -93,7 +93,7 @@ const AdminLayout = () => {
         <button type="button" aria-label="Toggle admin menu" onClick={toggleSidebar}>
           <FaBars size={22} />
         </button>
-        <h1 className="text-lg font-semibold">Karigari Admin</h1>
+        <span className="text-lg font-semibold">Karigari Admin</span>
       </div>
 
       {/* Sidebar */}
@@ -107,7 +107,7 @@ const AdminLayout = () => {
       </div>
 
       {/* Main Content */}
-      <div className="flex-grow p-6 overflow-auto">
+      <main className="flex-grow p-6 overflow-auto">
         {sandboxPayments && (
           <div role="status" className="mb-4 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm font-medium text-amber-900 flex items-center justify-between gap-2">
             <span>Razorpay Test Mode Active — Test credentials only; no real money or live payments are processed.</span>
@@ -115,7 +115,7 @@ const AdminLayout = () => {
           </div>
         )}
         <Outlet />
-      </div>
+      </main>
 
     </div>
   );

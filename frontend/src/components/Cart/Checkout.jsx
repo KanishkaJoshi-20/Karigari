@@ -1,13 +1,14 @@
 import { useState, useEffect, useMemo, useRef } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { useSelector, useDispatch } from "react-redux";
 import { createOrder } from "../../redux/slices/orderSlice";
-import { clearCart } from "../../redux/slices/cartSlice";
+import { clearCart, discardGuestCart, mergeGuestCart } from "../../redux/slices/cartSlice";
 import api from "../../api/axiosConfig";
 import { getUserProfile, updateUserProfile } from "../../redux/slices/authSlice";
 import { payTestOrder } from "../../services/paymentService";
 import { getImageUrl } from "../../utils/getImageUrl";
+import { clearGiftNote, readGiftNote, writeGiftNote } from "../../utils/userScopedStorage";
 
 
 const DEFAULT_SHIPPING_FEE = 70;
@@ -249,6 +250,7 @@ const ReviewOrderView = ({ shippingAddress, paymentMethod, creatingOrder, loadin
 
     <div className="bg-gray-50 p-4 rounded-lg border mb-6">
       <div className="flex justify-between items-start mb-2">
+        <p className="mb-4 text-sm"><Link to="/policies" target="_blank" rel="noopener noreferrer" className="underline">Shipping, cancellations and refunds (opens in a new tab)</Link></p>
         <h4 className="font-semibold text-gray-700">Payment Method</h4>
         <button onClick={() => onEditStep(2)} className="text-sm text-blue-600 hover:underline">
           Edit
@@ -287,7 +289,7 @@ const Checkout = () => {
   const dispatch = useDispatch();
 
   const { user } = useSelector((state) => state.auth);
-  const { cartItems } = useSelector((state) => state.cart);
+  const { cartItems, pendingGuestItems, merging } = useSelector((state) => state.cart);
   const { loading: creatingOrder } = useSelector((state) => state.orders);
 
   const [step, setStep] = useState(1);
@@ -299,7 +301,12 @@ const Checkout = () => {
     fee: DEFAULT_SHIPPING_FEE,
     freeThreshold: DEFAULT_FREE_SHIPPING_THRESHOLD,
   });
-  const [giftNote, setGiftNote] = useState(() => localStorage.getItem("karigari_gift_note") || "");
+  const activeOwner = user?._id || "guest";
+  const [giftNoteState, setGiftNoteState] = useState(() => ({
+    owner: activeOwner,
+    text: readGiftNote(user?._id),
+  }));
+  const giftNote = giftNoteState.owner === activeOwner ? giftNoteState.text : readGiftNote(user?._id);
   const [saveAddress, setSaveAddress] = useState(false);
   const isSubmittingRef = useRef(false);
   const activeOrderRef = useRef(null);
@@ -326,6 +333,12 @@ const Checkout = () => {
   }, [user, navigate]);
 
   const userId = user?._id;
+  const account = useRef(userId);
+  useEffect(() => {
+    account.current = userId;
+    activeOrderRef.current = null;
+    return () => { account.current = null; };
+  }, [userId]);
   useEffect(() => {
     const controller = new AbortController();
     if (userId) {
@@ -341,7 +354,11 @@ const Checkout = () => {
   }, [dispatch, userId]);
 
   useEffect(() => {
-    if (!user || loadedProfile.current === user._id) return;
+    if (!user) {
+      loadedProfile.current = null;
+      return;
+    }
+    if (loadedProfile.current === user._id) return;
     loadedProfile.current = user._id;
     const nameParts = (user.name || "").trim().split(/\s+/).filter(Boolean);
     setIsEditingAddress(false);
@@ -458,14 +475,17 @@ const Checkout = () => {
       const key = sessionStorage.getItem(attempt) || crypto.randomUUID();
       sessionStorage.setItem(attempt, key);
       orderData.idempotencyKey = key;
+      if (account.current !== userId) return;
       const order = activeOrderRef.current || await dispatch(createOrder(orderData)).unwrap();
+      if (account.current !== userId) return;
       activeOrderRef.current = order;
 
       sessionStorage.removeItem(attempt);
-      localStorage.removeItem("karigari_gift_note");
+      clearGiftNote(user?._id);
 
       try {
         const paymentOutcome = await payTestOrder(order._id);
+        if (account.current !== userId) return;
         dispatch(clearCart());
         if (paymentOutcome?.outcome === "paid") {
           toast.success("Payment confirmed and order placed!");
@@ -478,6 +498,7 @@ const Checkout = () => {
           toast.info("Payment was not completed. You can retry from your order details.");
         }
       } catch (payError) {
+        if (account.current !== userId) return;
         dispatch(clearCart());
         toast.error(payError?.response?.data?.message || payError?.message || "Unable to verify payment right now. Retry from your order details.");
       }
@@ -539,7 +560,7 @@ const Checkout = () => {
           )}
 
           {step === 3 && giftNote && <label className="mb-4 block">Gift note
-            <textarea maxLength={500} className="block w-full border p-2" value={giftNote} onChange={e=>setGiftNote(e.target.value)} /></label>}
+            <textarea maxLength={500} className="block w-full border p-2" value={giftNote} onChange={e=>{ setGiftNoteState({ owner: activeOwner, text: e.target.value }); writeGiftNote(user?._id, e.target.value); }} /></label>}
           {step === 3 && (
             <ReviewOrderView
               shippingAddress={shippingAddress}
@@ -557,6 +578,31 @@ const Checkout = () => {
         {/* Order Summary Panel */}
         <div className="bg-white rounded-lg p-6 shadow sticky top-10 h-fit">
           <h3 className="text-xl font-semibold mb-4">Order Summary</h3>
+          {user && pendingGuestItems?.length > 0 && (
+            <div role="region" aria-label="Checkout guest cart merge prompt" className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+              <p className="font-medium">
+                You have {pendingGuestItems.reduce((sum, item) => sum + (item.qty || 1), 0)} item(s) added before signing in.
+              </p>
+              <div className="mt-2 flex gap-2">
+                <button
+                  type="button"
+                  disabled={merging}
+                  onClick={() => dispatch(mergeGuestCart()).unwrap().then(() => toast.success("Guest cart merged")).catch((e) => toast.error(e || "Merge failed"))}
+                  className="rounded bg-black px-2.5 py-1 font-medium text-white hover:bg-gray-800 disabled:opacity-50"
+                >
+                  {merging ? "Merging..." : "Merge into checkout"}
+                </button>
+                <button
+                  type="button"
+                  disabled={merging}
+                  onClick={() => dispatch(discardGuestCart())}
+                  className="rounded border border-amber-300 bg-white px-2.5 py-1 font-medium text-amber-900 hover:bg-amber-100 disabled:opacity-50"
+                >
+                  Discard
+                </button>
+              </div>
+            </div>
+          )}
 
           <div className="space-y-4 border-b pb-4 mb-4 max-h-[40vh] overflow-y-auto pr-2">
             {cartItems.length === 0 ? (

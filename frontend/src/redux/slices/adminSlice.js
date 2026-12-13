@@ -1,3 +1,4 @@
+import { isAccountChange } from "../sessionGuard";
 import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
 import axiosInstance from "../../api/axiosConfig";
 
@@ -67,7 +68,7 @@ export const uploadProductImage = createAsyncThunk(
   async (formData, { rejectWithValue }) => {
     try {
       const { data } = await axiosInstance.post("/upload", formData, {
-        headers: { "Content-Type": "multipart/form-data" },
+        headers: { "Content-Type": undefined },
       });
       return data.image;
     } catch (err) {
@@ -128,7 +129,6 @@ const adminSlice = createSlice({
   },
   extraReducers: (builder) => {
     builder
-      .addCase("auth/logout", () => ({ products: [], orders: [], users: [], loading: false, error: null }))
       .addCase(fetchAdminProducts.pending, (state) => {
         state.loading = true;
         state.error = null;
@@ -199,4 +199,6 @@ const adminSlice = createSlice({
 });
 
 export const { clearAdminError } = adminSlice.actions;
-export default adminSlice.reducer;
+export default function reduceSession(state, action) {
+  return adminSlice.reducer(isAccountChange(action) ? undefined : state, action);
+}

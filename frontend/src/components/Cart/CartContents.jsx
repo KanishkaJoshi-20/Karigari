@@ -1,6 +1,7 @@
 import { Trash } from 'lucide-react';
 import { useSelector, useDispatch } from 'react-redux';
-import { removeFromCart, addToCart } from '../../redux/slices/cartSlice';
+import { toast } from 'sonner';
+import { removeFromCart, updateCartItemQuantity } from '../../redux/slices/cartSlice';
 import { getImageUrl } from '../../utils/getImageUrl';
 
 const CartContents = () => {
@@ -11,9 +12,13 @@ const CartContents = () => {
         dispatch(removeFromCart(id));
     };
 
-    const updateQuantity = (product, newQty) => {
+    const updateQuantity = async (product, newQty) => {
         if (newQty < 1 || newQty > product.countInStock) return;
-        dispatch(addToCart({ ...product, qty: newQty }));
+        try {
+            await dispatch(updateCartItemQuantity({ ...product, qty: newQty })).unwrap();
+        } catch (err) {
+            toast.error(typeof err === "string" ? err : "Could not update quantity");
+        }
     };
 
     return (
@@ -41,8 +46,9 @@ const CartContents = () => {
                                     <button
                                         type="button"
                                         aria-label={`Decrease quantity of ${product.name}`}
+                                        disabled={(product.qty || 1) <= 1}
                                         onClick={() => updateQuantity(product, (product.qty || 1) - 1)}
-                                        className="border rounded px-2 py-1 text-xl font-medium"
+                                        className="border rounded px-2 py-1 text-xl font-medium disabled:opacity-40 disabled:cursor-not-allowed"
                                     >
                                         -
                                     </button>
@@ -50,8 +56,9 @@ const CartContents = () => {
                                     <button
                                         type="button"
                                         aria-label={`Increase quantity of ${product.name}`}
+                                        disabled={(product.qty || 1) >= (product.countInStock ?? 0)}
                                         onClick={() => updateQuantity(product, (product.qty || 1) + 1)}
-                                        className="border rounded px-2 py-1 text-xl font-medium"
+                                        className="border rounded px-2 py-1 text-xl font-medium disabled:opacity-40 disabled:cursor-not-allowed"
                                     >
                                         +
                                     </button>

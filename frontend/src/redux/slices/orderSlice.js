@@ -1,18 +1,37 @@
+import { isAccountChange } from "../sessionGuard";
 import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
-import axiosInstance from "../../api/axiosConfig";
+import axiosInstance, { getStoredAuthToken, isTransientNetworkError } from "../../api/axiosConfig";
+
+const RETRY_DELAY_MS = 750;
+
+const extractOrderErrorMessage = (error, fallback = "Unable to process order request") => {
+  if (error?.response?.data?.message) return error.response.data.message;
+  if (isTransientNetworkError(error)) {
+    return "Network connection was interrupted while submitting your order. Retrying will safely resume without duplicating your order.";
+  }
+  return error?.message || fallback;
+};
 
 export const createOrder = createAsyncThunk(
   "orders/createOrder",
   async (orderData, { rejectWithValue }) => {
+    const token = getStoredAuthToken();
     try {
       const response = await axiosInstance.post("/orders", orderData);
       return response.data;
     } catch (error) {
-      return rejectWithValue(
-        error.response && error.response.data.message
-          ? error.response.data.message
-          : error.message
-      );
+      // Safe bounded retry only when an idempotency key guarantees replay without duplication.
+      if (orderData?.idempotencyKey && isTransientNetworkError(error)) {
+        await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
+        if (!token || getStoredAuthToken() !== token) return rejectWithValue("Session changed. Check My Orders before retrying.");
+        try {
+          const retryResponse = await axiosInstance.post("/orders", orderData);
+          return retryResponse.data;
+        } catch (retryError) {
+          return rejectWithValue(extractOrderErrorMessage(retryError));
+        }
+      }
+      return rejectWithValue(extractOrderErrorMessage(error));
     }
   }
 );
@@ -24,11 +43,7 @@ export const getOrderDetails = createAsyncThunk(
       const response = await axiosInstance.get(`/orders/${id}`);
       return response.data;
     } catch (error) {
-      return rejectWithValue(
-        error.response && error.response.data.message
-          ? error.response.data.message
-          : error.message
-      );
+      return rejectWithValue(extractOrderErrorMessage(error));
     }
   }
 );
@@ -40,11 +55,7 @@ export const getMyOrders = createAsyncThunk(
       const response = await axiosInstance.get("/orders/myorders");
       return response.data;
     } catch (error) {
-      return rejectWithValue(
-        error.response && error.response.data.message
-          ? error.response.data.message
-          : error.message
-      );
+      return rejectWithValue(extractOrderErrorMessage(error));
     }
   }
 );
@@ -67,7 +78,6 @@ const orderSlice = createSlice({
   },
   extraReducers: (builder) => {
     builder
-      .addCase("auth/logout", () => initialState)
       // Create Order
       .addCase(createOrder.pending, (state) => {
         state.loading = true;
@@ -112,4 +122,6 @@ const orderSlice = createSlice({
 });
 
 export const { clearOrderError } = orderSlice.actions;
-export default orderSlice.reducer;
+export default function reduceSession(state, action) {
+  return orderSlice.reducer(isAccountChange(action) ? undefined : state, action);
+}

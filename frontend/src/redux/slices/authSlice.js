@@ -1,4 +1,5 @@
 import { readStored } from "../../utils/readStored";
+import { purgeLegacySharedStorage } from "../../utils/userScopedStorage";
 import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
 import axiosInstance from "../../api/axiosConfig";
 
@@ -122,7 +123,9 @@ const authSlice = createSlice({
     logout: (state) => {
       localStorage.removeItem("userInfo");
       localStorage.removeItem("userToken");
+      purgeLegacySharedStorage();
       state.user = null;
+      state.loading = false;
       state.error = null;
     },
     clearAuthError: (state) => {

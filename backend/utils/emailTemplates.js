@@ -41,7 +41,7 @@ const orderConfirmationTemplate = ({
     )
     .join("");
 
-  const { address, city, postalCode, country } = shippingAddress;
+  const { address, city, state, postalCode, country } = shippingAddress;
   const shortOrderId = String(orderId);
 
   return `
@@ -141,7 +141,7 @@ const orderConfirmationTemplate = ({
                       <p style="margin: 0 0 8px; font-size: 12px; font-weight: 700; color: #8b5e3c; text-transform: uppercase; letter-spacing: 0.5px;">📦 Shipping To</p>
                       <p style="margin: 0; font-size: 13px; color: #444; line-height: 1.6;">
                         ${escapeHtml(address)}<br/>
-                        ${escapeHtml(city)}, ${escapeHtml(postalCode)}<br/>
+                        ${escapeHtml(city)}, ${escapeHtml(state)} ${escapeHtml(postalCode)}<br/>
                         ${escapeHtml(country)}
                       </p>
                     </div>
@@ -175,7 +175,7 @@ const orderConfirmationTemplate = ({
               <p style="margin: 0 0 4px; font-size: 12px; color: #999;">Indore, Madhya Pradesh</p>
               <p style="margin: 0; font-size: 12px; color: #999;">
                 Questions? 
-                <a href="mailto:${process.env.EMAIL_USER}" style="color: #8b5e3c; text-decoration: none;">Contact Us</a>
+                <a href="mailto:kanakkhitoliya123@gmail.com" style="color: #8b5e3c; text-decoration: none;">Contact Us</a>
               </p>
             </td>
           </tr>

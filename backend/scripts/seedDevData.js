@@ -63,7 +63,7 @@ try {
     await Product.findOneAndUpdate(
       { name: item.name },
       { $set: item },
-      { upsert: true, new: true, runValidators: true }
+      { upsert: true, returnDocument: "after", runValidators: true }
     );
   }
 

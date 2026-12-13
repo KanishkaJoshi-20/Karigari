@@ -15,6 +15,7 @@ function ProductDetails() {
     const dispatch = useDispatch();
 
     const { productDetails: product, products: allProducts, loading, error } = useSelector((state) => state.products);
+    const { cartItems } = useSelector((state) => state.cart);
 
     // Dynamic similar products: same category, excluding current product
     const similarProducts = product
@@ -26,6 +27,7 @@ function ProductDetails() {
     const [selection, setSelection] = useState(null);
     const mainImage = selection?.id === id ? selection.image : "";
     const setMainImage = (image) => setSelection({ id, image });
+    const [qtySelection, setQtySelection] = useState({ id: null, qty: 1 });
     const [isButtonDisabled, setIsButtonDisabled] = useState(false);
 
     useEffect(() => {
@@ -37,33 +39,48 @@ function ProductDetails() {
 
     const navigate = useNavigate();
 
-    const handleAddToCart = () => {
-        if (!product) return;
+    const maxStock = Math.max(0, Number(product?.countInStock ?? 0));
+    const rawQty = qtySelection.id === id ? qtySelection.qty : 1;
+    const selectedQty = maxStock > 0 ? Math.min(Math.max(1, rawQty), maxStock) : 1;
+    const setSelectedQty = (nextQty) => {
+        const clamped = maxStock > 0 ? Math.min(Math.max(1, nextQty), maxStock) : 1;
+        setQtySelection({ id, qty: clamped });
+    };
 
-        dispatch(addToCart({
-            product: product._id,
-            name: product.name,
-            image: product.image,
-            price: product.price,
-            qty: 1, // Defaulting to 1 to match the static screenshot design perfectly
-            countInStock: product.countInStock ?? 0
-        }));
+    const existingCartQty = product
+      ? cartItems.find((item) => item.product === product._id)?.qty || 0
+      : 0;
 
+    const handleAddToCart = async () => {
+        if (!product) return false;
         setIsButtonDisabled(true);
-        setTimeout(() => {
+        try {
+            await dispatch(addToCart({
+                product: product._id,
+                name: product.name,
+                image: product.image,
+                price: product.price,
+                qty: selectedQty,
+                countInStock: product.countInStock ?? 0
+            })).unwrap();
             toast.success('Product Added To Cart', {
                 duration: 1000,
             });
+            return true;
+        } catch (err) {
+            toast.error(typeof err === "string" ? err : "Could not add product to cart");
+            return false;
+        } finally {
             setIsButtonDisabled(false);
-        }, 500);
-    }
+        }
+    };
 
-    const handleBuyNow = () => {
-        handleAddToCart();
-        setTimeout(() => {
+    const handleBuyNow = async () => {
+        const added = await handleAddToCart();
+        if (added) {
             navigate('/checkout');
-        }, 500);
-    }
+        }
+    };
 
     if (loading) return <div className="p-6 max-w-7xl mx-auto text-center font-bold text-primary">Loading...</div>;
     if (error) return <div className="p-6 max-w-7xl mx-auto text-center text-red-500">{error}</div>;
@@ -73,14 +90,14 @@ function ProductDetails() {
 
     return (
         <React.Fragment>
-            <main className="max-w-7xl mx-auto px-4 py-4 pb-24 text-slate-900 dark:text-slate-100 font-display">
+            <div className="max-w-7xl mx-auto px-4 py-4 pb-24 text-slate-900 font-display">
                 {/* Breadcrumbs */}
-                <nav className="flex items-center gap-2 text-xs font-medium text-slate-500 mb-6 overflow-x-auto no-scrollbar whitespace-nowrap">
+                <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs font-medium text-slate-600 mb-6 overflow-x-auto no-scrollbar whitespace-nowrap">
                     <Link className="hover:text-primary" to="/">Home</Link>
-                    <span className="material-symbols-outlined text-[14px]">chevron_right</span>
-                    <span className="hover:text-primary cursor-pointer">{safeProduct.category || "Products"}</span>
-                    <span className="material-symbols-outlined text-[14px]">chevron_right</span>
-                    <span className="text-slate-900 dark:text-slate-100">{safeProduct.name}</span>
+                    <span className="material-symbols-outlined text-[14px]" aria-hidden="true">chevron_right</span>
+                    <Link className="hover:text-primary" to={`/collections/${encodeURIComponent((safeProduct.category || "all").toLowerCase())}`}>{safeProduct.category || "Products"}</Link>
+                    <span className="material-symbols-outlined text-[14px]" aria-hidden="true">chevron_right</span>
+                    <span className="text-slate-900 font-semibold" aria-current="page">{safeProduct.name}</span>
                 </nav>
 
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
@@ -92,7 +109,11 @@ function ProductDetails() {
                     
                     <div className="flex flex-col gap-6">
                         <ProductInfo 
-                            product={safeProduct} 
+                            key={safeProduct._id}
+                            product={safeProduct}
+                            qty={selectedQty}
+                            setQty={setSelectedQty}
+                            existingCartQty={existingCartQty}
                             handleAddToCart={handleAddToCart}
                             handleBuyNow={handleBuyNow}
                             isButtonDisabled={isButtonDisabled}
@@ -103,27 +124,27 @@ function ProductDetails() {
                 <ProductReviews product={safeProduct} />
                 
                 <RelatedProducts products={similarProducts} />
-            </main>
+            </div>
 
             {/* Bottom Navigation (Mobile) */}
-            <div className="fixed bottom-0 left-0 right-0 z-50 lg:hidden bg-white dark:bg-background-dark border-t border-slate-100 dark:border-slate-800 flex justify-around p-3">
-                <a className="flex flex-col items-center gap-1 text-primary" href="/">
-                    <span className="material-symbols-outlined">home</span>
+            <nav aria-label="Mobile quick navigation" className="fixed bottom-0 left-0 right-0 z-50 lg:hidden bg-white border-t border-slate-200 flex justify-around p-3">
+                <Link className="flex flex-col items-center gap-1 text-primary" to="/">
+                    <span className="material-symbols-outlined" aria-hidden="true">home</span>
                     <span className="text-[10px] font-bold">Home</span>
-                </a>
-                <a className="flex flex-col items-center gap-1 text-slate-400" href="/collections/all">
-                    <span className="material-symbols-outlined">category</span>
+                </Link>
+                <Link className="flex flex-col items-center gap-1 text-slate-600 hover:text-slate-900" to="/collections/all">
+                    <span className="material-symbols-outlined" aria-hidden="true">category</span>
                     <span className="text-[10px] font-bold">Categories</span>
-                </a>
-                <a className="flex flex-col items-center gap-1 text-slate-400" href="/wishlist">
-                    <span className="material-symbols-outlined">favorite</span>
+                </Link>
+                <Link className="flex flex-col items-center gap-1 text-slate-600 hover:text-slate-900" to="/wishlist">
+                    <span className="material-symbols-outlined" aria-hidden="true">favorite</span>
                     <span className="text-[10px] font-bold">Wishlist</span>
-                </a>
-                <a className="flex flex-col items-center gap-1 text-slate-400" href="/profile">
-                    <span className="material-symbols-outlined">person</span>
+                </Link>
+                <Link className="flex flex-col items-center gap-1 text-slate-600 hover:text-slate-900" to="/profile">
+                    <span className="material-symbols-outlined" aria-hidden="true">person</span>
                     <span className="text-[10px] font-bold">Profile</span>
-                </a>
-            </div>
+                </Link>
+            </nav>
 
         </React.Fragment>
     );

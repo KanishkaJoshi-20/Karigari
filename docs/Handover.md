@@ -22,12 +22,12 @@ Categories currently come from a fixed list. The product template supports one m
 1. Open **Admin → Orders** and find the order by its KG reference or buyer name. Expand its row. Confirm the purchased quantities, prices, gift note, recipient name, delivery phone and complete address. For older orders, missing contact information is explicitly labeled. Confirm missing details with the buyer before dispatch.
 2. Advance the order through Confirmed, Processing and Ready to ship as work progresses. Pack exactly the quantities shown. The saved details belong to this purchase, so later product edits do not change its packing list.
 3. When handing the parcel to a courier, enter its name and tracking number, then mark Shipped. The buyer can open **My Orders → Order Details** for that information. Manual tracking is suitable for the initial workflow; courier booking and live carrier events are separate.
-4. Mark Delivered after delivery confirmation. For COD, use **Record cash received** only after checking the cash or courier remittance. This financial action is separate from marking delivery. The dashboard's payments-received figure uses recorded payments less processed gateway refunds.
+4. Mark Delivered after delivery confirmation. New orders require a verified Razorpay capture before fulfillment. Cash collection applies only to historical COD records.
 5. The notification list shows pending, sending, sent, simulated or needs review. Simulated means the test sink performed no external delivery. Check the admin queue even when an email is delayed. For needs review, ask the operator to compare the event with provider activity before retrying; this avoids sending duplicates.
 
 ### Cancellations, returns and payments
 
-The owner can cancel an unpaid COD order before dispatch once the business has approved that cancellation. Enter the reason and confirm. The order and inventory changes use a database transaction; repeating the cancellation does not add stock twice. Customers can use the shop contact channel with their reference. Public cancellation windows and eligibility require owner approval.
+Support reviews cancellation requests within the agreed 12–24 hour window, subject to dispatch and customization status. For an approved pre-dispatch cancellation, record the reason and confirm stock returns once. For paid orders, check Razorpay separately. Cancellation does not issue a refund.
 
 Online checkout in this branch is **Razorpay Test Mode only**. A test buyer resumes an interrupted payment from Order Details. The shop verifies a captured payment before allowing fulfillment. If a sandbox refund must be exercised during supervised testing, use the test dashboard, confirm the correct capture and amount, and record the test reference. Signed refund events update the shop. Never issue a real refund as a test. Fulfillment, a returned product and a refund are separate records of what happened. A complete returns intake, stock inspection and live refund process still require owner policy and acceptance testing.
 
@@ -101,9 +101,9 @@ Sources: [Render paid-service starting price](https://render.com/hosting/flask),
 ### Acceptance and client decisions
 
 - [ ] Nisha approves ready-stock/made-to-order handling, service area, shipping fee and threshold, contact details, cancellation/return/refund policy and business identity. Add approved public privacy, terms and policy pages and check checkout wording.
-- [ ] Developer and owner verify a COD order on mobile and desktop, including quantity edits, order reference, packing, manual tracking, delivery and cash collection.
+- [ ] Verify Razorpay Test Mode checkout on mobile and desktop, including quantity edits, capture, reference, packing, manual tracking and delivery. Confirm COD is absent and the API rejects it.
 - [ ] Prove simultaneous checkout for the final item and a retry after interruption on a real replica set. Exercise cancellation and legacy orders.
-- [ ] Confirm sandbox capture, interruption, refund, replay and reconciliation; decide whether to launch COD-only. Resolve unpaid stock reservations before offering online orders to customers.
+- [ ] Confirm sandbox capture, interruption, refund, replay, reconciliation and inventory reservation expiry. Keep checkout closed if any critical step fails. Never enable COD as a fallback.
 - [ ] Verify uploaded photos after restart/redeployment, mail delivery to a test recipient under approved conditions, and successful backup restoration.
 - [ ] Complete dependency/security scan, account access review, HTTPS/DNS checks, actual commercial costs and rollback rehearsal.
 - [ ] Nisha independently operates the staged shop and signs off. Obtain separate production deployment and live-payment approval.

@@ -44,6 +44,8 @@ try {
   const {default:app}=await import("../server.js");
   const {default:User}=await import("../models/user.js");
   const {default:Order}=await import("../models/order.js");
+  const {releaseExpiredReservations,stopReservationExpiry}=await import("../services/reservationService.js");
+  const {confirmCapture}=await import("../controllers/paymentController.js");
   for (const model of Object.values(mongoose.models)) { await model.createCollection(); await model.createIndexes(); }
   const password=crypto.randomUUID();
   await User.create({name:"QA Owner",email:"owner@example.invalid",password,isAdmin:true});
@@ -74,7 +76,63 @@ try {
   for(let i=0;i<2;i++) await request("PUT","/admin/orders/"+cancel._id+"/cancellation",{reason:"Fixture cancellation"},owner);
   assert.equal((await request("GET","/products/"+product._id)).countInStock,1);
   assert.equal(await Order.countDocuments(),3);
-  console.log("PASS: registration, admin login, product creation, Razorpay-only totals (₹70/<999 & free/999), COD rejection, retry, cancellation and stock.");
+  // Verify multi-user cart isolation, merge stock-capping, cross-device persistence, and clear
+  const {token:customer2}=await request("POST","/users/register",{name:"QA Customer 2",email:"buyer2@example.invalid",password},null,201);
+  await request("PUT","/cart",{productId:freeItem._id,quantity:1},customer);
+  assert.equal((await request("GET","/cart",null,customer)).length,1);
+  assert.equal((await request("GET","/cart",null,customer2)).length,0);
+  const merged2=await request("POST","/cart/merge",{items:[{productId:freeItem._id,qty:5}]},customer2);
+  assert.equal(merged2.length,1);
+  assert.equal(merged2[0].quantity,1);
+  await request("PUT","/cart",{productId:freeItem._id,quantity:5},customer2,400);
+  assert.equal((await request("GET","/cart",null,customer))[0].quantity,1);
+  await request("DELETE","/cart",null,customer2);
+  assert.equal((await request("GET","/cart",null,customer2)).length,0);
+  // Verify /health and /ready against real server + DB
+  const baseServerUrl = "http://127.0.0.1:" + appServer.address().port;
+  assert.equal((await fetch(baseServerUrl + "/health")).status, 200);
+  assert.equal((await fetch(baseServerUrl + "/ready")).status, 200);
+  // Verify concurrent reservation expiry releases stock atomically once, plus catalog wake-up & late capture
+  const raceItem=await request("POST","/admin/products",{name:"QA Expiry Race",category:"Hair Clip",brand:"Karigari",
+    description:"Expiry concurrency fixture",price:250,countInStock:4,image:"/productImg/Sunflower.jpeg"},owner,201);
+  const raceOrder=await request("POST","/orders",{...body,idempotencyKey:crypto.randomUUID(),orderItems:[{product:raceItem._id,qty:3}]},customer,201);
+  assert.equal((await request("GET","/products/"+raceItem._id)).countInStock,1);
+  await Order.updateOne({_id:raceOrder._id},{$set:{reservationExpiresAt:new Date(Date.now()-60000),"paymentResult.razorpayOrderId":"order_rzp_race_int"}});
+  const concurrentReleased=await Promise.all([releaseExpiredReservations(),releaseExpiredReservations()]);
+  assert.equal(concurrentReleased.reduce((a,b)=>a+b,0),1);
+  assert.equal((await request("GET","/products/"+raceItem._id)).countInStock,4);
+  const expiredRaceDoc=await Order.findById(raceOrder._id);
+  assert.equal(expiredRaceDoc.fulfillmentStatus,"Cancelled");
+  const lateCaptured=await confirmCapture(expiredRaceDoc,{id:"pay_rzp_late_int",order_id:"order_rzp_race_int",status:"captured",currency:"INR",amount:Math.round(raceOrder.totalPrice*100)});
+  assert.equal(lateCaptured,true);
+  const updatedLateDoc=await Order.findById(raceOrder._id);
+  assert.equal(updatedLateDoc.paymentResult.status,"captured_needs_refund");
+  assert.equal(updatedLateDoc.paymentResult.refundStatus,"Refund pending");
+  const webhook = async (event, status, paymentId) => {
+    const raw = JSON.stringify({event, payload:{payment:{entity:{id:paymentId, order_id:"order_qa_paid", amount:99900, currency:"INR", status}}}});
+    const signature = crypto.createHmac("sha256",process.env.RAZORPAY_WEBHOOK_SECRET).update(raw).digest("hex");
+    const result = await fetch(baseServerUrl+"/api/payment/webhook",{method:"POST",headers:{"content-type":"application/json","x-razorpay-signature":signature},body:raw});
+    assert.equal(result.status,200);
+  };
+  await Order.updateOne({_id:freeOrder._id},{$set:{"paymentResult.razorpayOrderId":"order_qa_paid"}});
+  await webhook("payment.failed","failed","pay_declined");
+  await Promise.all([1,2].map(()=>webhook("payment.captured","captured","pay_qa")));
+  await webhook("payment.failed","failed","pay_declined");
+  const paidDoc = await Order.findById(freeOrder._id);
+  assert.equal(paidDoc.paymentResult.status,"captured");
+  assert.equal(paidDoc.paymentResult.razorpayPaymentId,"pay_qa");
+  const cancelPaid = () => request("PUT","/admin/orders/"+freeOrder._id+"/cancellation",{reason:"Duplicate cancellation test"},owner);
+  await Promise.all([cancelPaid(),cancelPaid()]);
+  assert.equal((await Order.findById(freeOrder._id)).paymentResult.refundStatus,"Refund pending");
+  assert.equal((await request("GET","/products/"+freeItem._id)).countInStock,2);
+  await request("POST","/payment/failed",{orderId:freeOrder._id,razorpay_payment_id:"pay_declined"},customer2,404);
+  console.log("PASS: signed webhook replays, delayed failure, paid cancellation race, refund flag and owner isolation");
+  const wakeOrder=await request("POST","/orders",{...body,idempotencyKey:crypto.randomUUID(),orderItems:[{product:raceItem._id,qty:2}]},customer,201);
+  assert.equal((await request("GET","/products/"+raceItem._id)).countInStock,2);
+  stopReservationExpiry();
+  await Order.updateOne({_id:wakeOrder._id},{$set:{reservationExpiresAt:new Date(Date.now()-60000)}});
+  assert.equal((await request("GET","/products/"+raceItem._id)).countInStock,4);
+  console.log("PASS: registration, admin login, product creation, Razorpay-only totals (₹70/<999 & free/999), COD rejection, retry, cancellation, stock, multi-user cart isolation, /health & /ready, and atomic reservation expiry.");
 } finally {
   if(appServer) await new Promise(ok=>appServer.close(ok));
   await mongoose.disconnect();

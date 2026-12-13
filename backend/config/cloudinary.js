@@ -4,8 +4,16 @@ import "./env.js";
 // Only server-defined parameters are signed. Uploaded filenames are never used as paths.
 export async function uploadProductImage(file, transport = fetch) {
   const { CLOUDINARY_CLOUD_NAME: cloud, CLOUDINARY_API_KEY: key, CLOUDINARY_API_SECRET: secret } = process.env;
-  if (!cloud || !key || !secret) throw new Error("Image storage is not configured");
-  const parameters = { allowed_formats: "jpg,jpeg,png,webp,gif", folder: "karigari-products",
+  const stagingMismatch = process.env.APP_ENV === "staging" && cloud !== process.env.STAGING_CLOUDINARY_CLOUD_NAME;
+  if (!cloud || !key || !secret || stagingMismatch) {
+    const err = new Error("Image storage is not configured.");
+    err.statusCode = 503;
+    throw err;
+  }
+  const environment = process.env.APP_ENV;
+  const folder = environment === "production" ? "karigari-products"
+    : environment === "staging" ? "karigari-staging/products" : "karigari-development/products";
+  const parameters = { allowed_formats: "jpg,jpeg,png,webp,gif", folder, overwrite: "false",
     timestamp: String(Math.floor(Date.now() / 1000)), transformation: "c_limit,h_1000,w_1000" };
   const body = new FormData();
   const signed = Object.keys(parameters).sort().map(name => name + "=" + parameters[name]).join("&");

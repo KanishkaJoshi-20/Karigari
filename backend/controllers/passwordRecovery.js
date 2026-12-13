@@ -16,7 +16,7 @@ export async function requestRecovery(req, res) {
     const token = randomBytes(32).toString("hex");
     const user = await User.findOneAndUpdate({ email: req.body.email, password: { $type: "string" },
       $or: [{ resetExpiry: null }, { resetExpiry: { $lt: new Date(Date.now() + 14 * 60000) } }] },
-      { $set: { resetHash: digest(token), resetExpiry: new Date(Date.now() + 15 * 60000) } }, { new: true });
+      { $set: { resetHash: digest(token), resetExpiry: new Date(Date.now() + 15 * 60000) } }, { returnDocument: "after" });
     if (!user) return;
     const url = new URL("/recover", process.env.FRONTEND_URL);
     url.hash = token;

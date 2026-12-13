@@ -44,12 +44,14 @@ const OrderConfirmation = () => {
             <div className="flex items-center justify-center gap-2 mb-2">
               <Sparkles className="w-5 h-5 text-orange-500" />
               <h2 className="text-4xl font-bold bg-gradient-to-r from-orange-600 via-rose-600 to-pink-600 bg-clip-text text-transparent">
-                {order.isPaid ? "Order Confirmed" : order.fulfillmentStatus === "Cancelled" ? "Order Cancelled" : "Payment Pending"}
+                {order.fulfillmentStatus === "Cancelled" ? "Order Cancelled" : order.isPaid ? "Order Confirmed" : "Payment Pending"}
               </h2>
               <Sparkles className="w-5 h-5 text-pink-500" />
             </div>
             <p className="text-gray-600 text-base">
-              {order.isPaid
+              {order.fulfillmentStatus === "Cancelled"
+                ? (order.isPaid ? "This order will not ship. Check Order Details for refund updates." : "This order is closed. No payment is required.")
+                : order.isPaid
                 ? "Payment verified. Ready-made items dispatch in 2–3 business days; customized items in 5–10 business days."
                 : "Complete or verify your Razorpay payment from Order Details."}
             </p>
@@ -65,7 +67,7 @@ const OrderConfirmation = () => {
               {order.orderReference || orderId}
             </p>
             <div className="text-sm text-gray-700 pt-2 border-t border-orange-200/50 space-y-1">
-              <p><span className="font-semibold">Payment Status:</span> {order.isPaid ? "Paid" : order.paymentResult?.status === "failed" ? "Failed" : order.fulfillmentStatus === "Cancelled" ? "Cancelled" : "Pending"}</p>
+              <p><span className="font-semibold">Payment Status:</span> {order.paymentResult?.refundStatus || (order.isPaid ? "Paid" : order.fulfillmentStatus === "Cancelled" ? "Cancelled" : order.paymentResult?.status === "failed" ? "Failed" : "Pending")}</p>
               <p><span className="font-semibold">Total Paid / Payable:</span> ₹{order.totalPrice}</p>
               {order.paymentResult?.razorpayPaymentId && (
                 <p className="break-all"><span className="font-semibold">Transaction ID:</span> {order.paymentResult.razorpayPaymentId}</p>

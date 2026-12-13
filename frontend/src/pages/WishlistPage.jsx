@@ -2,6 +2,7 @@ import React from 'react';
 import { useSelector } from 'react-redux';
 import { Link } from 'react-router-dom';
 import { motion as Motion } from 'framer-motion';
+import { getImageUrl } from '../utils/getImageUrl';
 
 const WishlistPage = () => {
     const { wishlistItems, loading } = useSelector((state) => state.wishlist);
@@ -67,7 +68,7 @@ const WishlistPage = () => {
                             <Link to={`/product/${product._id}`} className="group relative block border border-slate-200 rounded-lg overflow-hidden flex flex-col justify-between hover:shadow-xl transition-shadow bg-white h-full">
                                 <div className="relative aspect-[4/5] overflow-hidden bg-slate-100">
                                     <img
-                                        src={product.image}
+                                        src={getImageUrl(product.image || product.images?.[0]?.url)}
                                         alt={product.name}
                                         className="object-cover w-full h-full group-hover:scale-105 transition-transform duration-700"
                                     />

@@ -45,17 +45,16 @@ export const googleAuthCallback = async (req, res, next) => {
     });
 
     res.redirect(`${frontendUrl}/auth-success?code=${encodeURIComponent(code)}`);
-  } catch (error) {
-    console.error("Google auth callback error:", error);
-    const encodedError = encodeURIComponent(error.message);
-    res.redirect(`${frontendUrl}/login?error=${encodedError}`);
+  } catch {
+    console.error("Google sign-in callback failed");
+    res.redirect(frontendUrl + "/login?error=google_signin_failed");
   }
 };
 
 export const exchangeGoogleAuthCode = asyncHandler(async (req, res, next) => {
-  const { code } = req.body;
+  const code = req.body?.code;
 
-  if (typeof code !== "string" || !code.trim()) {
+  if (typeof code !== "string" || !/^[a-f0-9]{64}$/.test(code)) {
     res.status(400);
     throw new Error("Authentication code is required");
   }
@@ -73,7 +72,7 @@ export const exchangeGoogleAuthCode = asyncHandler(async (req, res, next) => {
     {
       $unset: { oauthCodeHash: 1, oauthCodeExpiresAt: 1 },
     },
-    { new: true }
+    { returnDocument: "after" }
   ).select("-password");
 
   if (!user) {

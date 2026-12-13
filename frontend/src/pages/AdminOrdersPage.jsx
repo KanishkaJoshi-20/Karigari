@@ -65,7 +65,7 @@ function PackingDetails({ order, refresh }) {
     try {
       const { data } = await api.post(`/admin/orders/${order._id}/reconcile-payment`);
       await refresh();
-      toast.info(data.paid ? "Payment reconciled as Paid" : `Gateway status: ${data.status || "Pending"}`);
+      toast.info(data.order?.paymentResult?.refundStatus || (data.paid ? "Payment verified" : data.status || "Pending"));
     } catch (error) {
       toast.error(error.response?.data?.message || "Unable to reconcile payment right now.");
     } finally {
@@ -111,6 +111,9 @@ function PackingDetails({ order, refresh }) {
           {order.paymentResult?.failureReason && (
             <p className="text-xs text-red-600">Failure reason: {order.paymentResult.failureReason}</p>
           )}
+          {order.isPaid && current === "Cancelled" && order.paymentResult?.refundStatus !== "Refunded" && (
+            <p className="mt-2 text-sm text-amber-900">Check the payment in Razorpay before issuing a refund. Cancellation only returns stock. Reconcile to check the latest refund amount without issuing another refund.</p>
+          )}
           {order.paymentResult?.refundStatus && (
             <p className="text-sm text-purple-700">
               {order.paymentResult.refundStatus}
@@ -123,7 +126,7 @@ function PackingDetails({ order, refresh }) {
       {order.mail?.length > 0 && (
         <p className="mt-3 text-sm">Notifications: {order.mail.map(n => n.kind + " (" + n.stage + "): " + n.status).join(" · ")}</p>
       )}
-      {next && (
+      {next && !order.paymentResult?.refundStatus && (order.isPaid || order.paymentMethod === "COD") && (
         <form className="mt-4 flex flex-wrap items-end gap-3" onSubmit={e => { e.preventDefault(); update("fulfillment"); }}>
           {next === "Shipped" && (
             <>
@@ -137,7 +140,7 @@ function PackingDetails({ order, refresh }) {
         </form>
       )}
       <div className="mt-4 flex flex-wrap items-center gap-3">
-        {["RazorpayTest", "Razorpay"].includes(order.paymentMethod) && (
+        {order.paymentMethod === "RazorpayTest" && (
           <button type="button" disabled={busy} onClick={reconcilePayment} className="rounded border px-3 py-1.5 text-sm hover:bg-gray-50 disabled:opacity-50">
             Reconcile Razorpay
           </button>

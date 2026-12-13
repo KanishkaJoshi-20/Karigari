@@ -1,15 +1,17 @@
 import "./config/env.js";
+import { validateStaging } from "./config/validateStaging.js";
+import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
 import rateLimit from "express-rate-limit";
-import session from "express-session";
 import passport from "passport";
 import { configurePassport } from "./config/passport.js";
 import mongoose from "mongoose";
 import { startNoticeDelivery } from "./services/orderNotifications.js";
+import { startReservationExpiry } from "./services/reservationService.js";
 import connectDB from "./config/db.js";
 import userRoutes from "./routes/userRoutes.js";
 import googleAuthRoutes from "./routes/googleAuthRoutes.js";
@@ -39,6 +41,7 @@ for (const envVar of requiredEnvVars) {
   }
 }
 
+validateStaging(process.env);
 if (process.env.NODE_ENV !== "test") {
   await connectDB();
 }
@@ -107,22 +110,14 @@ app.use(express.urlencoded({ limit: "10mb", extended: true }));
 
 // ═══════════════════════════════════════════════════════════════════
 
-// Session configuration
-app.use(
-  session({
-    secret: process.env.SESSION_SECRET,
-    resave: false,
-    saveUninitialized: false,
-    cookie: {
-      secure: process.env.NODE_ENV === "production",
-      httpOnly: true,
-      maxAge: 24 * 60 * 60 * 1000, // 24 hours
-    },
-  })
-);
-
 app.use(passport.initialize());
-app.use(passport.session());
+
+app.get("/health", (_req, res) => {
+  res.status(200).json({
+    status: "ok",
+    uptime: Math.floor(process.uptime()),
+  });
+});
 
 app.get("/ready", (_req, res) => res.sendStatus(mongoose.connection.readyState === 1 ? 200 : 503));
 
@@ -160,16 +155,19 @@ if (process.env.NODE_ENV !== "production") {
   });
 }
 
-if (process.env.NODE_ENV === "production") {
-  app.use(express.static(path.join(__dirname, "../frontend/dist")));
+const frontendDistDir = path.resolve(__dirname, "../frontend/dist");
+const frontendIndexPath = path.join(frontendDistDir, "index.html");
 
-  // Only handle non-API routes
+if (process.env.NODE_ENV === "production" && fs.existsSync(frontendIndexPath)) {
+  app.use(express.static(frontendDistDir));
+
+  // Only handle non-API routes when the co-located frontend build exists.
   app.get(/^\/(?!api).*/, (req, res) => {
-    res.sendFile(path.resolve(__dirname, "../frontend", "dist", "index.html"));
+    res.sendFile(frontendIndexPath);
   });
 } else {
-  app.get("/", (req, res) => {
-    res.send("Karigari backend is running");
+  app.get("/", (_req, res) => {
+    res.status(200).send("Karigari backend is running");
   });
 }
 
@@ -179,6 +177,7 @@ app.use(errorHandler);
 const PORT = process.env.PORT || 5000;
 if (process.env.VERCEL !== "1" && process.env.NODE_ENV !== "test") {
   startNoticeDelivery();
+  startReservationExpiry();
   app.listen(PORT, () => {
     console.log(`Server running on port ${PORT}`);
   });

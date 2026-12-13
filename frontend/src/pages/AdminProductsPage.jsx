@@ -66,8 +66,8 @@ const AdminProductsPage = () => {
       const imageUrl = await dispatch(uploadProductImage(formData)).unwrap();
       setForm((prev) => ({ ...prev, image: imageUrl }));
       toast.success("Image uploaded");
-    } catch {
-      toast.error("Image upload failed");
+    } catch (err) {
+      toast.error(typeof err === "string" ? err : "Image upload failed");
     } finally {
       setUploading(false);
     }
@@ -108,8 +108,8 @@ const AdminProductsPage = () => {
     <div>
       <div className="flex justify-between items-center mb-6">
         <h1 className="text-2xl font-bold">Products</h1>
-        <button onClick={openAdd} className="flex items-center gap-2 bg-black text-white px-4 py-2 rounded hover:bg-gray-800">
-          <FaPlus /> Add Product
+        <button type="button" onClick={openAdd} className="flex items-center gap-2 bg-black text-white px-4 py-2 rounded hover:bg-gray-800">
+          <FaPlus aria-hidden="true" /> Add Product
         </button>
       </div>
 
@@ -196,8 +196,8 @@ const AdminProductsPage = () => {
                   <td className="px-4 py-3">{p.countInStock}</td>
                   <td className="px-4 py-3 text-sm text-gray-600">{p.category}</td>
                   <td className="px-4 py-3 text-right space-x-3">
-                    <button aria-label={`Edit ${p.name}`} onClick={() => openEdit(p)} className="text-blue-600 hover:text-blue-800"><FaEdit /></button>
-                    <button aria-label={`Delete ${p.name}`} onClick={() => handleDelete(p._id)} className="text-red-600 hover:text-red-800"><FaTrash /></button>
+                    <button type="button" aria-label={`Edit ${p.name}`} onClick={() => openEdit(p)} className="text-blue-600 hover:text-blue-800"><FaEdit aria-hidden="true" /></button>
+                    <button type="button" aria-label={`Delete ${p.name}`} onClick={() => handleDelete(p._id)} className="text-red-600 hover:text-red-800"><FaTrash aria-hidden="true" /></button>
                   </td>
                 </tr>
               ))}

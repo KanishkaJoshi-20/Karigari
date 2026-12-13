@@ -1,12 +1,13 @@
+import StorePolicies from "./pages/StorePolicies";
 import React, { Suspense, lazy, useEffect } from 'react'
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
 import { useDispatch, useSelector } from 'react-redux'
 import { fetchWishlist } from './redux/slices/wishlistSlice'
+import { fetchUserCart } from './redux/slices/cartSlice'
 import UserLayout from './components/Layout/UserLayout'
 import Home from './pages/Home'
 import { Toaster, toast } from 'sonner'
 import { logout } from './redux/slices/authSlice'
-import { clearCart } from './redux/slices/cartSlice'
 import Recover from "./pages/Recover";
 import Login from './pages/Login'
 import Register from './pages/Register'
@@ -37,21 +38,26 @@ function App() {
   useEffect(() => {
     const handleUnauthorized = () => {
       dispatch(logout());
-      dispatch(clearCart());
       toast.error("Session expired. Please sign in again.");
     };
 
+    const syncSession = event => {
+      if (event.key === "userToken" || event.key === null) window.location.reload();
+    };
+    window.addEventListener("storage", syncSession);
     window.addEventListener("auth:unauthorized", handleUnauthorized);
     return () => {
+      window.removeEventListener("storage", syncSession);
       window.removeEventListener("auth:unauthorized", handleUnauthorized);
     };
   }, [dispatch]);
 
   useEffect(() => {
-    if (user) {
+    if (user?._id && localStorage.getItem("userToken")) {
       dispatch(fetchWishlist());
+      dispatch(fetchUserCart());
     }
-  }, [dispatch, user]);
+  }, [dispatch, user?._id]);
 
   return (
     <ErrorBoundary>
@@ -76,6 +82,7 @@ function App() {
           <Route path="/custom-crochet" element={<CustomCrochet />} />
           <Route path="/gift-builder" element={<GiftBuilder />} />
           <Route path="/about" element={<AboutUs />} />
+          <Route path="/policies" element={<StorePolicies />} />
           <Route path="/contact" element={<ContactUs />} />
         </Route>
         <Route path='/admin' element={<AdminLayout />}>

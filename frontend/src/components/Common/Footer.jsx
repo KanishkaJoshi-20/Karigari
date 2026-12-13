@@ -34,6 +34,7 @@ const Footer = () => {
           <h3 className="font-semibold text-lg mb-4">Help</h3>
           <ul className="space-y-2 text-sm">
             <li><Link to="/about" className="hover:text-gray-900">About Us</Link></li>
+            <li><Link to="/policies" className="hover:text-gray-900">Shipping, cancellations & refunds</Link></li>
             <li><Link to="/contact" className="hover:text-gray-900">Contact Us</Link></li>
             <li><Link to="/my-orders" className="hover:text-gray-900">Track Your Order</Link></li>
             <li><Link to="/custom-crochet" className="hover:text-gray-900">Custom Orders</Link></li>
@@ -51,8 +52,10 @@ const Footer = () => {
 
           <div className="flex items-center gap-3 text-sm mb-4">
             <FaPhoneAlt className="text-gray-500" />
-            <span>+91 7803963389</span>
+            <a href="https://wa.me/917803963389">+91 7803963389</a>
           </div>
+          <a className="block" href="tel:+919009762041">+91 9009762041</a>
+          <a className="block break-all" href="mailto:kanakkhitoliya123@gmail.com">kanakkhitoliya123@gmail.com</a>
 
           <div className="flex items-center gap-3 mt-4">
             <span className="text-sm font-medium">Connect with us</span>

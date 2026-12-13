@@ -18,6 +18,9 @@ jobs:
             frontend/package-lock.json
       - run: npm ci --prefix backend
       - run: npm ci --prefix frontend
+      - run: npm audit --omit=dev --prefix backend
+      - run: npm audit --omit=dev --prefix frontend
       - run: npm test --prefix backend
+      - run: node --test frontend/tests/*.test.js
       - run: npm run lint --prefix frontend
       - run: npm run build --prefix frontend

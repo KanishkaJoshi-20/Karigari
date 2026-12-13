@@ -1,13 +1,14 @@
 import passport from "passport";
 import { Strategy as GoogleStrategy } from "passport-google-oauth20";
 import User from "../models/user.js";
+import { createOAuthStateStore } from "./oauthStateStore.js";
 
 export const configurePassport = () => {
   if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) return;
   passport.use(
     new GoogleStrategy(
       {
-        state: true,
+        store: createOAuthStateStore(),
         clientID: process.env.GOOGLE_CLIENT_ID,
         clientSecret: process.env.GOOGLE_CLIENT_SECRET,
         callbackURL: process.env.GOOGLE_CALLBACK_URL || "/api/auth/google/callback",
@@ -46,19 +47,4 @@ export const configurePassport = () => {
       }
     )
   );
-
-  // Serialize user (store in session)
-  passport.serializeUser((user, done) => {
-    done(null, user.id);
-  });
-
-  // Deserialize user (retrieve from session)
-  passport.deserializeUser(async (id, done) => {
-    try {
-      const user = await User.findById(id).select("-password");
-      done(null, user);
-    } catch (error) {
-      done(error, null);
-    }
-  });
 };

@@ -2,10 +2,32 @@ import { X } from 'lucide-react';
 import React from 'react'
 import CartContents from '../Cart/CartContents';
 import { useNavigate } from 'react-router-dom';
+import { useDispatch, useSelector } from 'react-redux';
+import { toast } from 'sonner';
+import { discardGuestCart, mergeGuestCart } from '../../redux/slices/cartSlice';
 import { AnimatePresence, motion as Motion } from 'framer-motion';
 
 const CartDrawer = ({ drawerOpen, toggleCartDrawer }) => {
     const navigate = useNavigate();
+    const dispatch = useDispatch();
+    const { user } = useSelector((state) => state.auth);
+    const { pendingGuestItems, merging } = useSelector((state) => state.cart);
+    const pendingCount = (pendingGuestItems || []).reduce((sum, item) => sum + (item.qty || 1), 0);
+
+    const handleMergeGuest = async () => {
+        try {
+            await dispatch(mergeGuestCart()).unwrap();
+            toast.success("Guest cart items added to your account.");
+        } catch (err) {
+            toast.error(err || "Unable to merge guest cart items.");
+        }
+    };
+
+    const handleDiscardGuest = () => {
+        dispatch(discardGuestCart());
+        toast.info("Guest cart items discarded.");
+    };
+
     const handlecheckout = () => {
         toggleCartDrawer();
         navigate('/checkout');
@@ -45,6 +67,31 @@ const CartDrawer = ({ drawerOpen, toggleCartDrawer }) => {
                         {/* cART CONTENT */}
                         <div className="grow p-6 overflow-y-auto">
                             <h2 className="text-2xl font-medium tracking-tight mb-6">Your Cart</h2>
+                            {user && pendingCount > 0 && (
+                                <div role="region" aria-label="Guest cart merge prompt" className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                                    <p className="font-medium">
+                                        You have {pendingCount} item{pendingCount > 1 ? "s" : ""} from browsing before sign-in.
+                                    </p>
+                                    <div className="mt-2 flex gap-2">
+                                        <button
+                                            type="button"
+                                            disabled={merging}
+                                            onClick={handleMergeGuest}
+                                            className="rounded bg-black px-3 py-1.5 text-xs font-medium text-white hover:bg-gray-800 disabled:opacity-50"
+                                        >
+                                            {merging ? "Merging..." : "Merge into cart"}
+                                        </button>
+                                        <button
+                                            type="button"
+                                            disabled={merging}
+                                            onClick={handleDiscardGuest}
+                                            className="rounded border border-amber-300 bg-white px-3 py-1.5 text-xs font-medium text-amber-900 hover:bg-amber-100 disabled:opacity-50"
+                                        >
+                                            Discard
+                                        </button>
+                                    </div>
+                                </div>
+                            )}
                             <CartContents />
                         </div>
 

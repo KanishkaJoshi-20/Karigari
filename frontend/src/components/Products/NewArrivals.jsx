@@ -1,16 +1,26 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom';
 import { FiChevronLeft, FiChevronRight } from 'react-icons/fi';
 import { getImageUrl } from '../../utils/getImageUrl';
+
+const SCROLL_TOLERANCE_PX = 4;
 
 function NewArrivals({ products = [], loading = false }) {
     const scrollRef = useRef(null);
     const [isDragging, setIsDragging] = useState(false);
     const [startX, setStartX] = useState(0);
-    const [scrollLeft, setScrollLeft] = useState(false);
+    const [scrollLeft, setScrollLeft] = useState(0);
     const [canScrollLeft, setCanScrollLeft] = useState(false);
     const [canScrollRight, setCanScrollRight] = useState(true);
 
+    const handleScroll = useCallback(() => {
+        const scrollContainer = scrollRef.current;
+        if (!scrollContainer) return;
+        const leftScroll = scrollContainer.scrollLeft;
+        const maxScrollLeft = scrollContainer.scrollWidth - scrollContainer.clientWidth;
+        setCanScrollLeft(leftScroll > SCROLL_TOLERANCE_PX);
+        setCanScrollRight(maxScrollLeft - leftScroll > SCROLL_TOLERANCE_PX);
+    }, []);
 
     // Mouse Down Event
     const handleMouseDown = (e) => {
@@ -24,7 +34,7 @@ function NewArrivals({ products = [], loading = false }) {
         e.preventDefault();
         const x = e.pageX - scrollRef.current.offsetLeft;
         const walk = x - startX;
-        scrollRef.current.scrollLeft = scrollLeft - walk;  
+        scrollRef.current.scrollLeft = scrollLeft - walk;
     };
 
     const handleMouseLeave = () => {
@@ -33,34 +43,40 @@ function NewArrivals({ products = [], loading = false }) {
 
     // function to call when scroll buttons are clicked
     const scroll = (direction) => {
-        const scrollAmount = direction === 'left' ? -300 : 300;
-        scrollRef.current.scrollBy({ left: scrollAmount, behavior: 'smooth' });
-    }
-    // Handle Scroll
-    const handleScroll = () => {
         const scrollContainer = scrollRef.current;
-        if(scrollContainer){
-            const SCROLL_TOLERANCE_PX = 2;
-            const leftScroll = scrollContainer.scrollLeft;
-            const rightScroll =
-                scrollContainer.scrollWidth - (leftScroll + scrollContainer.clientWidth) > SCROLL_TOLERANCE_PX;
-            setCanScrollLeft(leftScroll > SCROLL_TOLERANCE_PX);
-            setCanScrollRight(rightScroll);
+        if (!scrollContainer) return;
+        const step = Math.max(300, Math.round(scrollContainer.clientWidth * 0.75));
+        const delta = direction === 'left' ? -step : step;
+        const maxScrollLeft = Math.max(0, scrollContainer.scrollWidth - scrollContainer.clientWidth);
+        const targetLeft = Math.min(maxScrollLeft, Math.max(0, scrollContainer.scrollLeft + delta));
+        if (typeof scrollContainer.scrollTo === 'function') {
+            scrollContainer.scrollTo({ left: targetLeft, behavior: 'smooth' });
+        } else {
+            scrollContainer.scrollLeft = targetLeft;
         }
-    }
+        setTimeout(handleScroll, 380);
+    };
 
     useEffect(() => {
         const scrollContainer = scrollRef.current;
-        if(scrollContainer){
-            scrollContainer.addEventListener('scroll', handleScroll);
-            window.addEventListener('resize', handleScroll);
-            handleScroll(); // Initial check
-            return () => {
-                scrollContainer.removeEventListener('scroll', handleScroll); // Cleanup
-                window.removeEventListener('resize', handleScroll);
-            }
+        if (!scrollContainer) return;
+        scrollContainer.addEventListener('scroll', handleScroll, { passive: true });
+        scrollContainer.addEventListener('scrollend', handleScroll, { passive: true });
+        window.addEventListener('resize', handleScroll);
+        let observer;
+        if (typeof ResizeObserver === 'function') {
+            observer = new ResizeObserver(handleScroll);
+            observer.observe(scrollContainer);
         }
-    },[products.length, loading])
+        const frame = requestAnimationFrame(handleScroll);
+        return () => {
+            cancelAnimationFrame(frame);
+            scrollContainer.removeEventListener('scroll', handleScroll);
+            scrollContainer.removeEventListener('scrollend', handleScroll);
+            window.removeEventListener('resize', handleScroll);
+            observer?.disconnect();
+        };
+    }, [products.length, loading, handleScroll]);
 
   return (
     <section className='py-16 px-4 lg:px-0'>
@@ -76,7 +92,7 @@ function NewArrivals({ products = [], loading = false }) {
                 onClick={() => scroll('left')}
                 disabled={!canScrollLeft}
                 className={`bg-white border border-gray-300 rounded-full p-2 shadow-md hover:bg-gray-100 transition ${!canScrollLeft ? 'opacity-50 cursor-not-allowed' : ''}`}>
-                    <FiChevronLeft className='text-2xl'/>
+                    <FiChevronLeft className='text-2xl' aria-hidden="true"/>
                 </button>
                 <button 
                 type="button"
@@ -84,7 +100,7 @@ function NewArrivals({ products = [], loading = false }) {
                 disabled={!canScrollRight}
                 onClick={() => scroll('right')}
                 className={`bg-white border border-gray-300 rounded-full p-2 shadow-md hover:bg-gray-100 transition ${!canScrollRight ? 'opacity-50 cursor-not-allowed' : ''}`}>
-                    <FiChevronRight className='text-2xl'/>
+                    <FiChevronRight className='text-2xl' aria-hidden="true"/>
                 </button>
             </div>
         </div>

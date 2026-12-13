@@ -53,8 +53,8 @@ const advanceOrder = asyncHandler(async (req, res) => {
     if (recipient) changes.$push = { notifications: notice("customer", recipient, next) };
   }
   const updated = await Order.findOneAndUpdate(
-    { _id: order._id, isDelivered: false, fulfillmentStatus: order.fulfillmentStatus ?? null },
-    changes, { new: true, runValidators: true }
+    { _id: order._id, isDelivered: false, "paymentResult.refundStatus": null, fulfillmentStatus: order.fulfillmentStatus ?? null },
+    changes, { returnDocument: "after", runValidators: true }
   ).populate("user", "name email");
   if (!updated) return res.status(409).json({ message: "This order changed. Refresh to see its current status." });
   res.json(updated);
@@ -65,7 +65,7 @@ router.put("/:id/deliver", advanceOrder);
 router.put("/:id/collection", asyncHandler(async (req, res) => {
   const order = await Order.findOneAndUpdate(
     { _id: req.params.id, paymentMethod: "COD", isDelivered: true, isPaid: false },
-    { $set: { isPaid: true, paidAt: new Date() } }, { new: true }
+    { $set: { isPaid: true, paidAt: new Date() } }, { returnDocument: "after" }
   ).populate("user", "name email");
   if (!order) return res.status(409).json({ message: "Only delivered COD orders awaiting collection can be updated." });
   res.json(order);
@@ -94,34 +94,35 @@ async function executeCancellation(orderId, reason, session) {
     throw err;
   }
 
-  const nextPaymentResult = { ...(existing.paymentResult?.toObject?.() || existing.paymentResult || {}) };
-  if (existing.isPaid && !existing.paymentResult?.refundStatus) {
-    nextPaymentResult.refundStatus = "Refund pending";
-  } else if (!existing.isPaid && isRazorpay && existing.paymentResult?.status !== "failed") {
-    nextPaymentResult.status = "cancelled";
-  }
-
   const update = {
     $set: {
       fulfillmentStatus: "Cancelled",
       cancelledAt: new Date(),
       cancellationReason: reason.trim(),
-      paymentResult: nextPaymentResult,
     },
     $unset: { reservationExpiresAt: "" },
   };
+  // Preserve provider references and refund totals during concurrent updates.
+  if (existing.isPaid && !existing.paymentResult?.refundStatus) {
+    update.$set["paymentResult.refundStatus"] = "Refund pending";
+  } else if (!existing.isPaid && isRazorpay && existing.paymentResult?.status !== "failed") {
+    update.$set["paymentResult.status"] = "cancelled";
+  }
   if (mailDeliveryActive()) {
     const recipient = existing.notifications.find(n => n.kind === "customer")?.recipient;
     if (recipient) update.$push = { notifications: notice("customer", recipient, "Cancelled") };
   }
 
   const cancelled = await Order.findOneAndUpdate(
-    { _id: existing._id, isDelivered: false, fulfillmentStatus: { $nin: ["Shipped", "Cancelled"] } },
+    { _id: existing._id, isDelivered: false, fulfillmentStatus: existing.fulfillmentStatus ?? null,
+      isPaid: existing.isPaid, "paymentResult.refundStatus": existing.paymentResult?.refundStatus ?? null },
     update,
-    { new: true, ...opts }
+    { returnDocument: "after", ...opts }
   );
   if (!cancelled) {
-    return Order.findById(orderId, null, opts);
+    const current = await Order.findById(orderId, null, opts);
+    if (current?.fulfillmentStatus === "Cancelled") return current;
+    throw Object.assign(new Error("Order changed. Refresh before cancelling."), { statusCode: 409 });
   }
 
   for (const item of existing.orderItems) {
@@ -171,7 +172,7 @@ router.post("/:id/reconcile-payment", asyncHandler(async (req, res) => {
   }
   const order = await Order.findById(req.params.id);
   if (!order) return res.status(404).json({ message: "Order not found" });
-  if (!["RazorpayTest", "Razorpay"].includes(order.paymentMethod)) {
+  if (order.paymentMethod !== "RazorpayTest") {
     return res.status(400).json({ message: "Only Razorpay orders can be reconciled with the gateway." });
   }
   const outcome = await reconcileOrderWithGateway(order);

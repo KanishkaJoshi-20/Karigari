@@ -1,4 +1,4 @@
-import api from "../api/axiosConfig";
+import api, { isTransientNetworkError } from "../api/axiosConfig";
 
 let checkoutScript;
 function loadCheckout() {
@@ -20,15 +20,31 @@ function loadCheckout() {
 }
 
 export async function reconcileOrderPayment(orderId) {
-  const { data } = await api.post("/payment/reconcile", { orderId });
-  return data;
+  try {
+    const { data } = await api.post("/payment/reconcile", { orderId });
+    return data;
+  } catch (error) {
+    if (isTransientNetworkError(error)) {
+      const { data } = await api.post("/payment/reconcile", { orderId });
+      return data;
+    }
+    throw error;
+  }
 }
 
 export async function payTestOrder(orderId) {
-  const status = await reconcileOrderPayment(orderId);
-  if (status.paid) return { outcome: "paid" };
-
-  const { data: options } = await api.post("/payment/create-order", { orderId });
+  let status;
+  let options;
+  try {
+    status = await reconcileOrderPayment(orderId);
+    if (status.paid) return { outcome: "paid" };
+    ({ data: options } = await api.post("/payment/create-order", { orderId }));
+  } catch (error) {
+    if (isTransientNetworkError(error)) {
+      throw new Error("Network connection interrupted while preparing payment. Your order is saved—retry payment safely from Order Details.");
+    }
+    throw error;
+  }
   await loadCheckout();
 
   return new Promise((resolve, reject) => {
@@ -48,6 +64,7 @@ export async function payTestOrder(orderId) {
       description: options.orderReference ? `Order ${options.orderReference}` : "Karigari Order",
       prefill: options.prefill,
       notes: options.orderReference ? { orderReference: options.orderReference } : undefined,
+      retry: { enabled: false },
       modal: {
         ondismiss: () => finish({ outcome: "cancelled" }),
       },

@@ -157,7 +157,7 @@ export const addOrderItems = asyncHandler(async (req, res, next) => {
         const updatedProduct = await Product.findOneAndUpdate(
           { _id: productId, countInStock: { $gte: qty } },
           { $inc: { countInStock: -qty } },
-          { new: true, session }
+          { returnDocument: "after", session }
         );
 
         if (!updatedProduct) {
@@ -185,7 +185,7 @@ export const addOrderItems = asyncHandler(async (req, res, next) => {
           const updatedProduct = await Product.findOneAndUpdate(
             { _id: productId, countInStock: { $gte: qty } },
             { $inc: { countInStock: -qty } },
-            { new: true }
+            { returnDocument: "after" }
           );
 
           if (!updatedProduct) {
