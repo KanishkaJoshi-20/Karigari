@@ -35,6 +35,8 @@ const Footer = () => {
           <ul className="space-y-2 text-sm">
             <li><Link to="/about" className="hover:text-gray-900">About Us</Link></li>
             <li><Link to="/policies" className="hover:text-gray-900">Shipping, cancellations & refunds</Link></li>
+            <li><Link to="/policies#privacy" className="hover:text-gray-900">Privacy</Link></li>
+            <li><Link to="/policies#terms" className="hover:text-gray-900">Ordering terms</Link></li>
             <li><Link to="/contact" className="hover:text-gray-900">Contact Us</Link></li>
             <li><Link to="/my-orders" className="hover:text-gray-900">Track Your Order</Link></li>
             <li><Link to="/custom-crochet" className="hover:text-gray-900">Custom Orders</Link></li>

@@ -8,6 +8,11 @@
     "dev": "node --watch server.js",
     "test": "node --test tests/*.test.js",
     "verify:remaining": "node scripts/verifyRemaining.js",
+    "check:staging": "node scripts/checkDeployment.js staging",
+    "check:production": "node scripts/checkDeployment.js production",
+    "smoke:staging": "node scripts/smokeStaging.js",
+    "test:recovery": "node scripts/testCheckoutIntegration.js --restore-drill",
+    "verify:artifact": "node scripts/verifyArtifact.js",
     "test:integration": "node scripts/testCheckoutIntegration.js",
     "owner:provision": "node scripts/provisionOwner.js"
   },

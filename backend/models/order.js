@@ -85,7 +85,9 @@ const orderSchema = new mongoose.Schema(
     cancelledAt: Date,
     fulfillmentStatus: { type: String, enum: ["Placed", "Confirmed", "Processing", "Ready to ship", "Shipped", "Delivered", "Cancelled"] },
     cancellationReason: String,
-    shipment: { courier: String, trackingNumber: String },
+    shipment: { courier: String, trackingNumber: String, trackingUrl: String },
+    statusHistory: [{ _id: false, stage: String, at: Date }],
+    adminUnread: Boolean,
     notifications: [{
       kind: String, status: String, recipient: String, stage: String, dueAt: Date,
       attempts: { type: Number, default: 0 }, lease: String, firstAttemptAt: Date
@@ -109,6 +111,11 @@ const orderSchema = new mongoose.Schema(
   }
 );
 
+orderSchema.index({ adminUnread: 1 }, { partialFilterExpression: { adminUnread: true } });
+orderSchema.index({ reservationExpiresAt: 1 }, { sparse: true });
+orderSchema.index({ "paymentResult.razorpayOrderId": 1 }, { sparse: true });
+orderSchema.index({ "paymentResult.razorpayPaymentId": 1 }, { sparse: true });
+
 orderSchema.index(
   { user: 1, idempotencyKey: 1 },
   {
@@ -124,6 +131,7 @@ orderSchema.set("toJSON", { virtuals: true, transform(_doc, value) {
   delete value.checkoutFingerprint;
   delete value.idempotencyKey;
   delete value.notifications;
+  delete value.adminUnread;
   return value;
 } });
 

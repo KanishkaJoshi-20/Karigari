@@ -1,4 +1,5 @@
 import express from "express";
+import Order from "../models/order.js";
 import Product from "../models/product.js";
 import { admin, protect } from "../middleware/authMiddleware.js";
 import { validate } from "../middleware/validate.js";
@@ -75,11 +76,22 @@ router.put("/:id", validateProductId, validateUpdateProduct, validate, asyncHand
     }
   }
 
-  const updatedProduct = await Product.findByIdAndUpdate(id, updates, {
+  const match = { _id: id };
+  if (updates.countInStock !== undefined && req.body.previousStock !== undefined) {
+    if (!Number.isSafeInteger(req.body.previousStock) || req.body.previousStock < 0) {
+      return res.status(400).json({ message: "Invalid previous stock." });
+    }
+    match.countInStock = req.body.previousStock;
+  }
+  if (updates.image === "") updates.image = "/productImg/placeholder.svg";
+  const updatedProduct = await Product.findOneAndUpdate(match, updates, {
     returnDocument: "after",
     runValidators: true,
   });
 
+  if (!updatedProduct && match.countInStock !== undefined) {
+    return res.status(409).json({ message: "Stock changed while editing. Refresh products and check the current quantity." });
+  }
   if (!updatedProduct) {
     res.status(404);
     throw new Error("Product not found");
@@ -91,10 +103,17 @@ router.put("/:id", validateProductId, validateUpdateProduct, validate, asyncHand
 router.delete("/:id", validateProductId, validate, asyncHandler(async (req, res, next) => {
   const { id } = req.params;
 
-  const deletedProduct = await Product.findByIdAndDelete(id);
+  const before = await Product.findById(id).select("updatedAt countInStock").lean();
+  if (!before) return res.status(404).json({ message: "Product not found" });
+  // Keep the product available for reservation expiry and cancellation.
+  if (await Order.exists({ "orderItems.product": id, isDelivered: false, fulfillmentStatus: { $ne: "Cancelled" } })) {
+    return res.status(409).json({ message: "Open orders use this product. Set stock to zero until they are closed." });
+  }
+  const deletedProduct = await Product.findOneAndDelete({
+    _id: id, updatedAt: before.updatedAt ?? null, countInStock: before.countInStock
+  });
   if (!deletedProduct) {
-    res.status(404);
-    throw new Error("Product not found");
+    return res.status(409).json({ message: "Product changed. Refresh before removing it." });
   }
 
   res.json({ message: "Product removed" });

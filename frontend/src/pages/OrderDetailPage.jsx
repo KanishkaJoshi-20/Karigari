@@ -1,4 +1,5 @@
-import { payTestOrder, reconcileOrderPayment } from "../services/paymentService";
+import { paymentOutcome } from "../services/paymentOutcome";
+import { payOrder, reconcileOrderPayment } from "../services/paymentService";
 import { toast } from "sonner";
 import { useEffect, useRef, useState } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
@@ -18,9 +19,11 @@ const OrderDetailsPage = () => {
     payLockRef.current = true;
     setPaying(true);
     try {
-      const result = await payTestOrder(id);
+      const result = await payOrder(id);
       if (result?.outcome === "paid") {
-        toast.success("Test payment confirmed");
+        toast.success(order.paymentMethod === "RazorpayTest" ? "Test payment confirmed" : "Payment confirmed");
+      } else if (result?.outcome === "closed") {
+        toast.info(result.reason);
       } else if (result?.outcome === "failed") {
         toast.error(result.reason || "Payment failed. You can retry from this order.");
       } else {
@@ -39,7 +42,7 @@ const OrderDetailsPage = () => {
     setCheckingPayment(true);
     try {
       const status = await reconcileOrderPayment(id);
-      toast.info(status.paid ? "Payment verified as Paid" : `Payment status: ${status.status || "Pending"}`);
+      toast.info(paymentOutcome(status).reason || (status.paid ? "Payment verified as Paid" : "Payment status: " + (status.status || "Pending")));
       dispatch(getOrderDetails(id));
     } catch (error) {
       toast.error(error.response?.data?.message || "Unable to check payment status right now.");
@@ -111,10 +114,10 @@ const OrderDetailsPage = () => {
           {/* Payment Info */}
           <div className="space-y-1.5">
             <h2 className="font-semibold text-lg mb-2">Payment Info</h2>
-            {order.paymentMethod === "RazorpayTest" && !order.isPaid && order.fulfillmentStatus !== "Cancelled" && (
+            {["RazorpayTest", "Razorpay"].includes(order.paymentMethod) && !order.isPaid && order.fulfillmentStatus !== "Cancelled" && (
               <div className="flex flex-wrap gap-2 mb-2">
                 <button disabled={paying || checkingPayment} className="rounded bg-black px-4 py-2 text-white text-sm disabled:opacity-50" onClick={pay}>
-                  {paying ? "Opening checkout..." : order.paymentResult?.status === "failed" ? "Retry Razorpay payment" : "Pay or resume test checkout"}
+                  {paying ? "Opening checkout..." : order.paymentResult?.status === "failed" ? "Retry Razorpay payment" : "Pay or resume checkout"}
                 </button>
                 <button type="button" disabled={paying || checkingPayment} className="rounded border px-3 py-2 text-sm disabled:opacity-50" onClick={checkPaymentStatus}>
                   {checkingPayment ? "Checking..." : "Check payment status"}
@@ -171,6 +174,16 @@ const OrderDetailsPage = () => {
               {order.shippingAddress?.country}
             </p>
             {order.cancellationReason && <p>Cancellation reason: {order.cancellationReason}</p>}
+            {order.statusHistory?.length > 0 && (
+              <ol className="my-3 space-y-1 text-sm" aria-label="Order history">
+                {order.statusHistory.map(entry => (
+                  <li key={entry.stage}>{entry.stage} · <time dateTime={entry.at}>{new Date(entry.at).toLocaleString("en-IN")}</time></li>
+                ))}
+              </ol>
+            )}
+            {/^https:\/\//i.test(order.shipment?.trackingUrl || "") && (
+              <a href={order.shipment.trackingUrl} target="_blank" rel="noopener noreferrer" className="underline">Track with courier</a>
+            )}
             {order.shipment?.trackingNumber && <p>Courier: {order.shipment.courier} · Tracking: {order.shipment.trackingNumber}</p>}
             {order.isDelivered && (
               <p className="text-green-600 mt-1 font-medium">
@@ -246,7 +259,7 @@ const OrderDetailsPage = () => {
           <p className="font-medium text-gray-900">Need help with this order?</p>
           <p>
             For cancellation requests (within 12–24 hours, subject to dispatch and customization status) or delivery queries, contact WhatsApp{" "}
-            <a href="https://wa.me/917803963389" target="_blank" rel="noopener noreferrer" className="underline font-medium">+91 7803963389</a>
+            <a href={"https://wa.me/917803963389?text=" + encodeURIComponent("Please help with order " + (order.orderReference || order._id))} target="_blank" rel="noopener noreferrer" className="underline font-medium">+91 7803963389</a>
             {" "}or email{" "}
             <a href="mailto:kanakkhitoliya123@gmail.com" className="underline font-medium">kanakkhitoliya123@gmail.com</a>
             {" "}with Order ID <span className="font-semibold">{order.orderReference || order._id}</span>.

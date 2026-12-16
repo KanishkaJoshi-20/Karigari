@@ -40,7 +40,7 @@ Before Karigari, the crochet brand faced several business challenges:
 
 ## 4. Solution Provided
 
-Karigari addresses all pain points with a **comprehensive, production-ready e-commerce solution**:
+The development candidate includes the following features.
 
 ✅ **Full Digital Store Front** — Customers can browse, search, and discover products 24/7  
 ✅ **Secure Authentication** — User registration, login, and profile management  
@@ -109,7 +109,7 @@ Karigari addresses all pain points with a **comprehensive, production-ready e-co
 | **Cloudinary** | Cloud storage for product images |
 | **Razorpay API** | Payment gateway integration |
 | **Passport.js** | OAuth authentication strategy |
-| **Nodemailer** | Email service for notifications |
+| **Resend** | Email delivery when enabled. Staging defaults to simulated messages. |
 | **Express Validator** | Input validation and sanitization |
 | **Helmet.js** | Security headers middleware |
 | **CORS** | Cross-Origin Resource Sharing |
@@ -296,219 +296,26 @@ backend/
 
 ---
 
-## 9. Installation & Setup Instructions
+## 9. Local development
 
-### **Prerequisites**
-- Node.js v18+ and npm v9+
-- MongoDB Atlas account (or local MongoDB)
-- Cloudinary account (for image uploads)
-- Razorpay account (for payment processing)
-- Google OAuth credentials
+Use Node 24 and MongoDB 8. From the repository root, install the two applications separately.
 
-### **Step 1: Clone the Repository**
-```bash
-git clone https://github.com/yourusername/karigari.git
-cd karigari
+```sh
+npm ci --prefix backend
+npm ci --prefix frontend
 ```
 
-### **Step 2: Install Root Dependencies**
-```bash
-npm install
-```
+Copy [backend/.env.example](backend/.env.example) and [frontend/.env.example](frontend/.env.example) to the corresponding local .env files only if absent. Preserve any existing private settings. Generate independent signing secrets, use a local development database and leave payment and mail delivery disabled. Run `npm run dev --prefix backend` and `npm run dev --prefix frontend` in separate terminals.
 
-### **Step 3: Setup Backend**
+After installing both apps, `npm run dev` at the repository root starts the API in watch mode and the Vite storefront together using Node 24. Ctrl+C stops both. The root launcher needs no third-party packages. Run `node --test tests/dev.test.mjs` to check its startup and shutdown with temporary fixtures.
 
-Navigate to backend and install dependencies:
-```bash
-cd backend
-npm install
-```
+## 10. Configuration
 
-Create a `.env` file in the backend directory with your configuration:
-```env
-NODE_ENV=development
-PORT=5000
-```
+The local API listens on port 5000 and the web app on port 5173. Set `VITE_API_URL` to the API origin without /api. All Vite variables are public. Use the [operator guide](docs/Handover.md) for environment names, checks and deployment controls. Existing Cloudinary images are display-only in staging.
 
-### **Step 4: Setup Frontend**
+## 11. API endpoints
 
-Navigate to frontend and install dependencies:
-```bash
-cd ../frontend
-npm install
-```
-
-### **Step 5: Database Seeding (Optional)**
-
-Populate the database with sample products:
-```bash
-cd ../backend
-npm run data:import
-```
-
-To clear the database:
-```bash
-npm run data:destroy
-```
-
-### **Step 6: Start Development Servers**
-
-From the root directory, run both frontend and backend concurrently:
-```bash
-npm run dev
-```
-
-**Or separately:**
-
-Terminal 1 (Backend):
-```bash
-npm run server
-```
-
-Terminal 2 (Frontend):
-```bash
-npm run client
-```
-
-### **Step 7: Access the Application**
-- **Frontend:** http://localhost:5173 (Vite default)
-- **Backend API:** http://localhost:5000/api
-- **Admin Dashboard:** http://localhost:5173/admin
-
----
-
-## 10. Environment Variables
-
-### **Backend `.env` File**
-
-```env
-# Server Configuration
-NODE_ENV=development
-PORT=5000
-
-# Database
-MONGO_URI=mongodb+srv://username:password@cluster.mongodb.net/karigari
-
-# Authentication
-JWT_SECRET=your_super_secret_jwt_key_min_32_chars
-JWT_EXPIRE=7d
-REFRESH_TOKEN_SECRET=your_refresh_token_secret
-
-# Google OAuth
-GOOGLE_CLIENT_ID=your_google_client_id.apps.googleusercontent.com
-GOOGLE_CLIENT_SECRET=your_google_client_secret
-GOOGLE_CALLBACK_URL=http://localhost:5000/api/auth/google/callback
-
-# Email Service
-SMTP_HOST=smtp.gmail.com
-SMTP_PORT=587
-SMTP_USER=your_email@gmail.com
-SMTP_PASSWORD=your_app_password
-EMAIL_FROM=noreply@karigari.com
-
-# Cloudinary (Image Upload)
-CLOUDINARY_CLOUD_NAME=your_cloud_name
-CLOUDINARY_API_KEY=your_api_key
-CLOUDINARY_API_SECRET=your_api_secret
-
-# Razorpay (Payment Gateway)
-RAZORPAY_KEY_ID=your_razorpay_key_id
-RAZORPAY_KEY_SECRET=your_razorpay_key_secret
-
-# CORS
-FRONTEND_URL=http://localhost:5173
-ALLOWED_ORIGINS=http://localhost:5173,https://yourdomain.com
-
-# Session
-SESSION_SECRET=your_session_secret
-```
-
-### **Frontend `.env` File**
-
-```env
-# API Configuration
-VITE_API_URL=http://localhost:5000/api
-
-# Google OAuth
-VITE_GOOGLE_CLIENT_ID=your_google_client_id.apps.googleusercontent.com
-
-# Environment
-VITE_ENV=development
-```
-
----
-
-## 11. API Endpoints
-
-### **Authentication Endpoints**
-
-| Method | Endpoint | Description | Auth Required |
-|--------|----------|-------------|---------------|
-| POST | `/api/auth/signup` | Register new user | ❌ No |
-| POST | `/api/auth/login` | User login | ❌ No |
-| POST | `/api/auth/logout` | User logout | ✅ Yes |
-| GET | `/api/auth/me` | Get current user profile | ✅ Yes |
-| POST | `/api/auth/refresh-token` | Refresh JWT token | ✅ Yes |
-| GET | `/api/auth/google` | Google OAuth login | ❌ No |
-| GET | `/api/auth/google/callback` | Google OAuth callback | ❌ No |
-
-### **Product Endpoints**
-
-| Method | Endpoint | Description | Auth Required |
-|--------|----------|-------------|---------------|
-| GET | `/api/products` | Get all products with pagination | ❌ No |
-| GET | `/api/products/:id` | Get single product details | ❌ No |
-| GET | `/api/products/search` | Search products by query | ❌ No |
-| POST | `/api/admin/products` | Create new product | ✅ Admin |
-| PUT | `/api/admin/products/:id` | Update product | ✅ Admin |
-| DELETE | `/api/admin/products/:id` | Delete product | ✅ Admin |
-| GET | `/api/admin/products` | Get all products (admin view) | ✅ Admin |
-
-### **Cart Endpoints**
-
-| Method | Endpoint | Description | Auth Required |
-|--------|----------|-------------|---------------|
-| GET | `/api/cart` | Get user's cart | ✅ Yes |
-| POST | `/api/cart/add` | Add item to cart | ✅ Yes |
-| PUT | `/api/cart/:id` | Update cart item quantity | ✅ Yes |
-| DELETE | `/api/cart/:id` | Remove item from cart | ✅ Yes |
-| DELETE | `/api/cart` | Clear entire cart | ✅ Yes |
-
-### **Order Endpoints**
-
-| Method | Endpoint | Description | Auth Required |
-|--------|----------|-------------|---------------|
-| POST | `/api/orders` | Create new order | ✅ Yes |
-| GET | `/api/orders` | Get user's orders | ✅ Yes |
-| GET | `/api/orders/:id` | Get order details | ✅ Yes |
-| GET | `/api/admin/orders` | Get all orders (admin) | ✅ Admin |
-| PUT | `/api/admin/orders/:id` | Update order status | ✅ Admin |
-| DELETE | `/api/admin/orders/:id` | Delete order | ✅ Admin |
-
-### **Payment Endpoints**
-
-| Method | Endpoint | Description | Auth Required |
-|--------|----------|-------------|---------------|
-| POST | `/api/payment/razorpay/create-order` | Create Razorpay order | ✅ Yes |
-| POST | `/api/payment/razorpay/verify` | Verify payment | ✅ Yes |
-| GET | `/api/payment/status/:id` | Check payment status | ✅ Yes |
-
-### **Wishlist Endpoints**
-
-| Method | Endpoint | Description | Auth Required |
-|--------|----------|-------------|---------------|
-| GET | `/api/wishlist` | Get user's wishlist | ✅ Yes |
-| POST | `/api/wishlist/add` | Add to wishlist | ✅ Yes |
-| DELETE | `/api/wishlist/:id` | Remove from wishlist | ✅ Yes |
-
-### **User Endpoints**
-
-| Method | Endpoint | Description | Auth Required |
-|--------|----------|-------------|---------------|
-| GET | `/api/users/profile` | Get user profile | ✅ Yes |
-| PUT | `/api/users/profile` | Update profile | ✅ Yes |
-| POST | `/api/users/password` | Change password | ✅ Yes |
-| GET | `/api/admin/users` | Get all users (admin) | ✅ Admin |
+See the [route map](docs/Handover.md#runtime-and-api-map) and the Express routers in [backend/routes](backend/routes). Sections 12–14 retain historical implementation examples. Use the current code for authentication and checkout behavior.
 
 ---
 
@@ -889,85 +696,13 @@ const uploadImage = async (file) => {
 
 ---
 
-### **Challenge 5: Payment Gateway Integration** ❌
+### Payment integration
 
-**Problem:**
-- Integrating Razorpay for secure payments
-- Handling payment verification
-- Reconciling orders with payment status
-- Security concerns (never expose API keys)
+The server computes prices and shipping, selects the approved method and verifies captured payments. Staging uses Razorpay TEST only. Cash on delivery is unavailable for new orders. Test evidence and open refund checks are recorded in the private tracker.
 
-**Solution Implemented:** ✅
-```javascript
-// Razorpay Integration
-// Step 1: Frontend creates order at backend
-const response = await axios.post('/api/payment/razorpay/create-order', {
-  amount: totalPrice
-});
+## 15. Delivery status
 
-const orderId = response.data.id;
-
-// Step 2: Open Razorpay checkout
-const options = {
-  key: VITE_RAZORPAY_KEY_ID,  // Only public key on frontend
-  amount: totalPrice,
-  currency: 'INR',
-  name: 'Karigari',
-  order_id: orderId,
-  handler: handlePaymentSuccess
-};
-
-const razorpay = new window.Razorpay(options);
-razorpay.open();
-
-// Step 3: Verify payment on backend
-// Backend validates signature using API secret
-// Never expose secret key to frontend
-```
-
-**Outcome:** ✅ Secure payment processing, PCI compliant, zero payment-related breaches
-
----
-
-## 15. Real-World Impact
-
-### **Business Impact for the Client** 📊
-
-| Metric | Before | After | Impact |
-|--------|--------|-------|--------|
-| **Online Reach** | Physical store only | Global audience 24/7 | ∞ Expanded market |
-| **Orders/Month** | ~5-10 (walk-ins) | 50-100+ (online) | 10x revenue growth |
-| **Inventory Tracking** | Manual spreadsheets | Real-time database | 99% accuracy |
-| **Customer Support** | In-person only | Email + Order tracking | Better CX |
-| **Payment Options** | Cash only | Online + Digital | Higher conversion |
-| **Time to Market** | 3+ hours setup | Instant (24/7) | Operational efficiency |
-| **Customer Feedback** | None | Reviews & ratings | Data-driven improvements |
-
-### **User Experience Improvements** 👥
-
-✅ **Customers:**
-- Browse products anytime from anywhere
-- Secure online checkout without leaving home
-- Track orders in real-time
-- Save favorites to wishlist
-- Receive order notifications via email
-- Review products and help others
-
-✅ **Business Owner:**
-- Manage inventory from dashboard
-- Process orders efficiently
-- Analyze sales metrics
-- Add/remove products instantly
-- Track customer behavior
-- Scale operations without hiring more staff
-
-### **Revenue & Growth** 💰
-
-- **Converted lost customers:** People who would shop if convenient
-- **Extended shopping hours:** Sales happening while shop is closed
-- **Geographic expansion:** Reach customers across entire country/world
-- **Average order value:** Online shoppers typically buy more than walk-ins
-- **Repeat purchases:** Easy reordering, wishlists drive repeat business
+Client acceptance, live payment verification and commercial launch remain pending. No production sales or conversion figures have been verified.
 
 ---
 
@@ -1066,197 +801,18 @@ razorpay.open();
 
 ---
 
-## 18. Deployment Details
+## 18. Release controls
 
-### **Frontend Deployment (Vercel)**
+Use the [staging and release procedure](docs/Handover.md#isolated-verification-and-release-sequence). Verify both Render staging services against the same approved revision. Production checkout starts disabled and paused. Keep `ENABLE_LIVE_PAYMENTS=false`. A code push does not authorize deployment, merging, DNS changes or activation.
 
-```bash
-# 1. Build production-ready code
-cd frontend
-npm run build
-
-# 2. Deploy to Vercel
-# Option A: Vercel CLI
-vercel --prod
-
-# Option B: Git integration (automatic)
-# Push to GitHub, Vercel auto-deploys on main branch
-```
-
-**Vercel Configuration (`vercel.json`):**
-```json
-{
-  "version": 2,
-  "builds": [
-    {
-      "src": "index.html",
-      "use": "@vercel/static"
-    }
-  ],
-  "routes": [
-    {
-      "src": "/(.*)",
-      "dest": "/"
-    }
-  ]
-}
-```
-
-**Environment Variables on Vercel:**
-- Set `VITE_API_URL` to production backend URL
-- Add `VITE_GOOGLE_CLIENT_ID` for OAuth
+See [payment controls](docs/Handover.md#payment-controls) before responding to an incident. A checkout pause leaves signed webhooks and reconciliation available when the gateway configuration is retained.
 
 ---
 
-### **Backend Deployment (Vercel/Heroku/Railway)**
+## 19. Handover
 
-```bash
-# 1. Ensure all dependencies in package.json
-npm install
+Use the [operator guide and acceptance record](docs/Handover.md) for owner access, verification, rollback and sign-off. Confirm support contacts privately with the client before publishing.
 
-# 2. Deploy to Vercel
-vercel --prod
+## License
 
-# 3. Or deploy to Heroku
-heroku login
-heroku create karigari-api
-git push heroku main
-```
-
-**Backend Vercel Configuration (`vercel.json`):**
-```json
-{
-  "version": 2,
-  "builds": [
-    {
-      "src": "server.js",
-      "use": "@vercel/node"
-    }
-  ],
-  "routes": [
-    {
-      "src": "/(.*)",
-      "dest": "/server.js"
-    }
-  ],
-  "env": {
-    "MONGO_URI": "@mongo_uri",
-    "JWT_SECRET": "@jwt_secret"
-  }
-}
-```
-
----
-
-### **Database Deployment (MongoDB Atlas)**
-
-1. **Create MongoDB Atlas Account:** https://www.mongodb.com/cloud/atlas
-2. **Create Cluster:** Choose free tier for development
-3. **Get Connection String:** `mongodb+srv://username:password@cluster.mongodb.net/karigari`
-4. **Configure IP Whitelist:** Allow backend server IP
-5. **Set Database Name:** karigari
-6. **Add to Backend `.env`:** `MONGO_URI=your_connection_string`
-
----
-
-### **Production Checklist**
-
-- [ ] Set `NODE_ENV=production`
-- [ ] Use production MongoDB connection string
-- [ ] Enable HTTPS/SSL certificates
-- [ ] Set strong JWT_SECRET (minimum 32 characters)
-- [ ] Configure CORS with production domain only
-- [ ] Enable rate limiting on API endpoints
-- [ ] Set up error logging (Sentry/LogRocket)
-- [ ] Configure CDN for static assets
-- [ ] Enable database backups
-- [ ] Set up monitoring and alerts
-- [ ] Test all payment flows in production mode
-- [ ] Verify email notifications work
-- [ ] Load test before launch
-- [ ] Have rollback plan ready
-
----
-
-## 19. Conclusion
-
-### **Project Summary**
-
-Karigari successfully transformed a traditional crochet brand into a **modern, scalable e-commerce business**. The platform combines intuitive user experience with robust backend infrastructure, enabling customers to shop online while giving business owners powerful tools to manage their operations.
-
-### **Key Achievements**
-
-✅ **Full-featured e-commerce platform** — Product catalog, cart, checkout, orders  
-✅ **Secure authentication** — JWT + Google OAuth integration  
-✅ **Payment processing** — Razorpay integration for online transactions  
-✅ **Admin dashboard** — Complete inventory & order management  
-✅ **Responsive design** — Seamless experience across all devices  
-✅ **Production-ready code** — Well-structured, maintainable codebase  
-✅ **Real client impact** — Enabled business to reach new markets  
-
-### **Technical Excellence**
-
-- Follows industry best practices (SOLID principles, separation of concerns)
-- Secure implementation (password hashing, JWT, input validation, CORS)
-- Scalable architecture (microservices ready, database optimization)
-- Error handling and logging throughout
-- Clean code with proper documentation
-- Comprehensive API endpoints with validation
-
-### **Business Value Delivered**
-
-- 💼 **Revenue:** Enables online sales, expanding customer base
-- ⏱️ **Efficiency:** Automates order processing, reduces manual work
-- 👥 **Customer Satisfaction:** 24/7 availability, easy shopping experience
-- 📈 **Scalability:** Ready to handle growth without major changes
-- 🎯 **Competitive Advantage:** Establishes online presence in digital market
-
-### **Ready for Production**
-
-The application is fully functional, tested, and ready for production deployment. The codebase is maintainable, well-documented, and follows industry standards for security, performance, and scalability.
-
----
-
-## 📞 Support & Contact
-
-For questions or issues:
-- **Email:** support@karigari.com
-- **GitHub Issues:** [Project Repository]
-- **Admin Dashboard:** [Backend Admin URL]
-
----
-
-## 📄 License
-
-This project is proprietary software developed for [Client Name]. All rights reserved.
-
----
-
-## 👨‍💻 Developer Notes
-
-- **Developed by:** [Your Name]
-- **Date:** [Month Year]
-- **Version:** 1.0.0
-- **Status:** Production Ready ✅
-
----
-
-**Built with ❤️ for Karigari — Empowering artisans to reach the world.**
-
-### Quick Run (Concurrent Mode)
-
-To run both the frontend and backend simultaneously, use the root directory:
-
-```bash
-# Install root dependencies (concurrently)
-npm install
-
-# Install all sub-directory dependencies & start the dev environment
-npm run build
-npm run dev
-```
-
-The app will compile and the frontend will run at `http://localhost:5173/`, while the backend API runs at `http://localhost:5000/`.
-
----
-*Crafted for Karigari*
+This project is proprietary software. All rights reserved.

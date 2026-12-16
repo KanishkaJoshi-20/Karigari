@@ -11,12 +11,19 @@ function assertLocalDevUri(uri) {
   } catch {
     throw new Error("Invalid DEV_MONGO_URI");
   }
-  if (parsed.protocol !== "mongodb:" || !["127.0.0.1", "localhost"].includes(parsed.hostname)) {
+  if (parsed.protocol !== "mongodb:" || parsed.pathname !== "/karigari_dev" || parsed.search || parsed.hash ||
+      parsed.username || parsed.password || !["127.0.0.1", "localhost"].includes(parsed.hostname)) {
     throw new Error("Refusing to seed non-local database. Use mongodb://127.0.0.1:27017/karigari_dev only.");
   }
 }
 
 assertLocalDevUri(DEV_URI);
+if (process.env.APP_ENV && process.env.APP_ENV !== "development") throw new Error("Local development only.");
+const { DEV_BUYER_PASSWORD: buyerPassword, DEV_ADMIN_PASSWORD: adminPassword } = process.env;
+if (!buyerPassword || !adminPassword || buyerPassword === adminPassword ||
+    Math.min(buyerPassword.length,adminPassword.length) < 12) {
+  throw new Error("Set distinct temporary DEV_BUYER_PASSWORD and DEV_ADMIN_PASSWORD in the local process.");
+}
 await mongoose.connect(DEV_URI, { serverSelectionTimeoutMS: 3000 });
 
 try {
@@ -72,7 +79,7 @@ try {
     buyer = await User.create({
       name: "Dev Test Buyer",
       email: "dev.buyer@karigari.local",
-      password: "DevBuyer@123!",
+      password: buyerPassword,
       isAdmin: false,
       phone: "9876543210",
       address: "12 MG Road",
@@ -88,7 +95,7 @@ try {
     adminUser = await User.create({
       name: "Dev Test Admin",
       email: "dev.admin@karigari.local",
-      password: "DevAdmin@123!",
+      password: adminPassword,
       isAdmin: true,
     });
   }

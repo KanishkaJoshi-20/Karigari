@@ -49,6 +49,7 @@ const AdminProductsPage = () => {
       category: product.category,
       brand: product.brand,
       countInStock: product.countInStock,
+      previousStock: product.countInStock,
       image: product.image,
     });
     setShowForm(true);
@@ -56,7 +57,12 @@ const AdminProductsPage = () => {
 
   const handleImageUpload = async (e) => {
     const file = e.target.files[0];
-    if (!file) return;
+    if (!file || uploading) return;
+    if (!["image/jpeg", "image/png", "image/webp", "image/gif"].includes(file.type) || file.size > 5 * 1024 * 1024) {
+      e.target.value = "";
+      toast.error("Choose a JPEG, PNG, GIF or WebP image up to 5 MB.");
+      return;
+    }
 
     const formData = new FormData();
     formData.append("image", file);
@@ -75,10 +81,12 @@ const AdminProductsPage = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (uploading) return;
     const productData = { ...form, price: Number(form.price), countInStock: Number(form.countInStock) };
 
     try {
       if (editingId) {
+        if (productData.countInStock === form.previousStock) delete productData.countInStock;
         await dispatch(updateProduct({ id: editingId, productData })).unwrap();
         toast.success("Product updated");
       } else {
@@ -117,27 +125,27 @@ const AdminProductsPage = () => {
       {showForm && (
         <div className="fixed inset-0 bg-black/40 z-50 flex items-center justify-center p-4">
           <form onSubmit={handleSubmit} className="bg-white rounded-lg shadow-xl w-full max-w-lg p-6 relative max-h-[90vh] overflow-y-auto">
-            <button type="button" aria-label="Close product form" onClick={() => setShowForm(false)} className="absolute top-4 right-4 text-gray-500 hover:text-black">
+            <button type="button" disabled={uploading} aria-label="Close product form" onClick={() => setShowForm(false)} className="absolute top-4 right-4 text-gray-500 hover:text-black">
               <FaTimes size={18} />
             </button>
             <h2 className="text-xl font-semibold mb-4">{editingId ? "Edit Product" : "Add Product"}</h2>
 
-            <label className="block mb-1 text-sm font-medium">Name</label>
-            <input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="w-full border p-2 rounded mb-3" />
+            <label htmlFor="product-name" className="block mb-1 text-sm font-medium">Name</label>
+            <input id="product-name" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="w-full border p-2 rounded mb-3" />
 
             <div className="grid grid-cols-2 gap-3 mb-3">
               <div>
-                <label className="block mb-1 text-sm font-medium">Price (₹)</label>
-                <input required type="number" min="0" step="0.01" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} className="w-full border p-2 rounded" />
+                <label htmlFor="product-price" className="block mb-1 text-sm font-medium">Price (₹)</label>
+                <input id="product-price" required type="number" min="0.01" step="0.01" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} className="w-full border p-2 rounded" />
               </div>
               <div>
-                <label className="block mb-1 text-sm font-medium">Stock</label>
-                <input required type="number" min="0" step="1" value={form.countInStock} onChange={(e) => setForm({ ...form, countInStock: e.target.value })} className="w-full border p-2 rounded" />
+                <label htmlFor="product-stock" className="block mb-1 text-sm font-medium">Stock</label>
+                <input id="product-stock" required type="number" min="0" step="1" value={form.countInStock} onChange={(e) => setForm({ ...form, countInStock: e.target.value })} className="w-full border p-2 rounded" />
               </div>
             </div>
 
-            <label className="block mb-1 text-sm font-medium">Category</label>
-            <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className="w-full border p-2 rounded mb-3">
+            <label htmlFor="product-category" className="block mb-1 text-sm font-medium">Category</label>
+            <select id="product-category" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className="w-full border p-2 rounded mb-3">
               <option>Hair Clip</option>
               <option>Claw Clips</option>
               <option>Keychains</option>
@@ -154,15 +162,17 @@ const AdminProductsPage = () => {
               <option>Rubber Bands</option>
             </select>
 
-            <label className="block mb-1 text-sm font-medium">Description</label>
-            <textarea required rows="3" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} className="w-full border p-2 rounded mb-3" />
+            <label htmlFor="product-description" className="block mb-1 text-sm font-medium">Description</label>
+            <textarea id="product-description" required rows="3" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} className="w-full border p-2 rounded mb-3" />
 
-            <label className="block mb-1 text-sm font-medium">Product Image</label>
-            <input type="file" accept="image/*" onChange={handleImageUpload} className="mb-2" />
+            <label htmlFor="product-product" className="block mb-1 text-sm font-medium">Product Image</label>
+            <input id="product-product" type="file" disabled={uploading} accept="image/jpeg,image/png,image/webp,image/gif" onChange={handleImageUpload} className="mb-2" />
+            <p className="text-sm text-gray-600">JPEG, PNG, WebP or GIF up to 5 MB. Changing the photo keeps the original file.</p>
+            {form.image && !uploading && <button type="button" className="my-2 text-sm underline" onClick={() => setForm(prev => ({ ...prev, image: "" }))}>Remove photo from listing</button>}
             {uploading && <p className="text-sm text-gray-500 mb-2">Uploading...</p>}
             {form.image && <img src={getImageUrl(form.image)} alt="preview" className="h-24 rounded mb-3 object-cover" />}
 
-            <button type="submit" className="w-full bg-black text-white py-2 rounded hover:bg-gray-800 transition">
+            <button type="submit" disabled={uploading} className="w-full bg-black text-white py-2 rounded hover:bg-gray-800 transition">
               {editingId ? "Update Product" : "Create Product"}
             </button>
           </form>

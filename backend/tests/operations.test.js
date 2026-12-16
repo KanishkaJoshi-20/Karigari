@@ -14,21 +14,22 @@ import generateToken from "../utils/generateToken.js";
 
 function reply() { return { code: 200, status(n){this.code=n;return this;}, json(v){this.value=v;return this;},sendStatus(n){this.code=n;return this;} }; }
 test("PNG signature is required and a successful upload preserves the returned HTTPS image URL", async t => {
-  const keys=["APP_ENV","STAGING_CLOUDINARY_CLOUD_NAME","CLOUDINARY_CLOUD_NAME","CLOUDINARY_API_KEY","CLOUDINARY_API_SECRET"];
+  const keys=["APP_ENV","STAGING_CLOUDINARY_UPLOADS","STAGING_CLOUDINARY_CLOUD_NAME","CLOUDINARY_CLOUD_NAME","CLOUDINARY_API_KEY","CLOUDINARY_API_SECRET"];
   const original=keys.map(k=>process.env[k]);
   t.after(()=>keys.forEach((k,i)=>{ if(original[i] === undefined) delete process.env[k]; else process.env[k]=original[i]; }));
   keys.forEach(k=>{process.env[k]="synthetic-fixture";});
   const file={buffer:Buffer.from("89504e470d0a1a0a00000000","hex"),mimetype:"image/png"};
   assert.ok(hasImageSignature(file)); assert.equal(hasImageSignature({...file,mimetype:"image/jpeg"}),false);
   process.env.APP_ENV="staging";
+  process.env.STAGING_CLOUDINARY_UPLOADS="enabled";
   const url=await uploadProductImage(file,async (path,request)=>{
     assert.equal(request.body.get("folder"),"karigari-staging/products");
     assert.equal(request.body.get("overwrite"),"false");
     assert.equal(new URL(path).hostname,"api.cloudinary.com");
     assert.equal(request.method,"POST");assert.ok(request.body.get("file"));assert.ok(request.body.get("signature"));
-    return {ok:true,json:async()=>({resource_type:"image",format:"png",secure_url:"https://example.invalid/fixture.png"})};
+    return {ok:true,json:async()=>({resource_type:"image",format:"png",secure_url:"https://res.cloudinary.com/synthetic-fixture/image/upload/fixture.png"})};
   });
-  assert.equal(url,"https://example.invalid/fixture.png");
+  assert.equal(url,"https://res.cloudinary.com/synthetic-fixture/image/upload/fixture.png");
 });
 test("a password reset consumes the hashed token and invalidates previous sessions", async t=>{
   const token=crypto.randomBytes(32).toString("hex"),pw=crypto.randomUUID();

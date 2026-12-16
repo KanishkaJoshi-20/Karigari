@@ -11,7 +11,7 @@ router.post("/", protect, admin, upload.single("image"), async (req, res) => {
     return res.status(201).json({ image, message: "Image uploaded successfully" });
   } catch (err) {
     const status = err?.statusCode === 503 ? 503 : 502;
-    console.error("[Upload] Image upload failed:", err?.message || "unknown error");
+    console.error("[Upload] Image upload failed", status);
     return res.status(status).json({
       message: status === 503 ? "Image storage is not configured." : "Image storage is unavailable. Try again.",
     });

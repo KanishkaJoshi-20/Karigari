@@ -1,5 +1,5 @@
 import "./config/env.js";
-import { validateStaging } from "./config/validateStaging.js";
+import { validateDeployment } from "./config/deployment.js";
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -11,7 +11,7 @@ import passport from "passport";
 import { configurePassport } from "./config/passport.js";
 import mongoose from "mongoose";
 import { startNoticeDelivery } from "./services/orderNotifications.js";
-import { startReservationExpiry } from "./services/reservationService.js";
+import { startReservationExpiry, stopReservationExpiry } from "./services/reservationService.js";
 import connectDB from "./config/db.js";
 import userRoutes from "./routes/userRoutes.js";
 import googleAuthRoutes from "./routes/googleAuthRoutes.js";
@@ -19,7 +19,7 @@ import productRoutes from "./routes/productRoutes.js";
 import cartRoutes from "./routes/cartRoutes.js";
 import wishlistRoutes from "./routes/wishlistRoutes.js";
 import checkoutRoutes from "./routes/checkoutRoutes.js";
-import { receiveWebhook, requireSandbox } from "./controllers/paymentController.js";
+import { receiveWebhook, requirePayments } from "./controllers/paymentController.js";
 import asyncHandler from "./middleware/asyncHandler.js";
 import paymentRoutes from "./routes/paymentRoutes.js";
 import uploadRoutes from "./routes/uploadRoutes.js";
@@ -41,7 +41,7 @@ for (const envVar of requiredEnvVars) {
   }
 }
 
-validateStaging(process.env);
+validateDeployment(process.env);
 if (process.env.NODE_ENV !== "test") {
   await connectDB();
 }
@@ -97,29 +97,43 @@ const loginLimiter = rateLimit({
 });
 
 // Apply rate limiters
+app.use("/api/", (_req, res, next) => {
+  res.set("Cache-Control", "no-store");
+  if (process.env.APP_ENV !== "production") res.set("X-Robots-Tag", "noindex, nofollow");
+  next();
+});
 app.use("/api/", apiLimiter);
 app.use("/api/users/login", loginLimiter);
 app.use("/api/users/register", loginLimiter);
 app.use("/api/admin/login", loginLimiter);
 
-app.post("/api/payment/webhook", requireSandbox, express.raw({ type: "application/json", limit: "256kb" }), asyncHandler(receiveWebhook));
+app.post("/api/payment/webhook", requirePayments, express.raw({ type: "application/json", limit: "256kb" }), asyncHandler(receiveWebhook));
 
 // Body size limits
-app.use(express.json({ limit: "10mb" }));
-app.use(express.urlencoded({ limit: "10mb", extended: true }));
+app.use(express.json({ limit: "256kb" }));
+app.use(express.urlencoded({ limit: "256kb", extended: false }));
 
 // ═══════════════════════════════════════════════════════════════════
 
 app.use(passport.initialize());
 
 app.get("/health", (_req, res) => {
-  res.status(200).json({
+  const sha = process.env.RENDER_GIT_COMMIT;
+  res.set("Cache-Control","no-store").status(200).json({
     status: "ok",
+    ...(/^[a-f0-9]{40}$/.test(sha) ? {revision:sha} : {}),
     uptime: Math.floor(process.uptime()),
   });
 });
 
-app.get("/ready", (_req, res) => res.sendStatus(mongoose.connection.readyState === 1 ? 200 : 503));
+app.get("/ready", async (_req, res) => {
+  res.set("Cache-Control","no-store");
+  if (mongoose.connection.readyState !== 1) return res.sendStatus(503);
+  try {
+    await mongoose.connection.db.command({ ping:1 }, { timeoutMS:2500 });
+    res.sendStatus(200);
+  } catch { res.sendStatus(503); }
+});
 
 // Routes
 app.use("/api/users", userRoutes);
@@ -149,7 +163,7 @@ if (process.env.NODE_ENV !== "production") {
       });
       res.json({ success: true, message: `Test email sent to ${to}` });
     } catch (err) {
-      console.error("[Email Test] Error:", err.message);
+      console.error("[Email Test] Delivery failed");
       res.status(500).json({ success: false, message: "Failed to send test email" });
     }
   });
@@ -176,11 +190,27 @@ app.use(errorHandler);
 
 const PORT = process.env.PORT || 5000;
 if (process.env.VERCEL !== "1" && process.env.NODE_ENV !== "test") {
-  startNoticeDelivery();
+  const deliveryTimer = startNoticeDelivery();
   startReservationExpiry();
-  app.listen(PORT, () => {
+  const server = app.listen(PORT, () => {
     console.log(`Server running on port ${PORT}`);
   });
+  let closing = false;
+  function shutdown() {
+    if (closing) return;
+    closing = true;
+    clearInterval(deliveryTimer);
+    stopReservationExpiry();
+    const timeout = setTimeout(() => process.exit(1), 25000);
+    timeout.unref();
+    server.close(async () => {
+      try { await mongoose.disconnect(); }
+      catch { process.exitCode = 1; }
+      finally { clearTimeout(timeout); }
+    });
+  }
+  process.once("SIGTERM", shutdown);
+  process.once("SIGINT", shutdown);
 }
 
 export default app;

@@ -20,7 +20,7 @@ function check(label, args) {
   results.push([label, result.status === 0 ? "PASS" : "FAILED or blocked"]);
 }
 function audit(folder) {
-  const label = folder + " dependency audit";
+  const label = (folder === "." ? "root" : folder) + " dependency audit";
   console.log("\nRunning " + label);
   const result = run(folder, [env.npm_execpath, "--prefix", join(root, folder), "audit", "--include=dev", "--json", "--fetch-retries=1"], true);
   let report;
@@ -37,7 +37,10 @@ function audit(folder) {
 }
 
 check("Standalone HTTP over TCP", ["--test", "--test-name-pattern=^standalone production server", "tests/phase3.test.js"]);
-check("Disposable MongoDB replica set", ["scripts/testCheckoutIntegration.js"]);
+const recovery = process.argv.includes("--restore-drill");
+check(recovery ? "Disposable MongoDB replica set and restore" : "Disposable MongoDB replica set",
+  ["scripts/testCheckoutIntegration.js", ...(recovery ? ["--restore-drill"] : [])]);
+audit(".");
 audit("frontend");
 audit("backend");
 console.log("\nKarigari development verification");

@@ -14,13 +14,27 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: |
+            package-lock.json
             backend/package-lock.json
             frontend/package-lock.json
+      # The root postinstall runs mutable installs in both applications.
+      - run: npm ci --ignore-scripts
+      - run: node --test tests/dev.test.mjs
       - run: npm ci --prefix backend
       - run: npm ci --prefix frontend
-      - run: npm audit --omit=dev --prefix backend
-      - run: npm audit --omit=dev --prefix frontend
+      - run: npm audit --include=dev
+      - run: npm audit --include=dev --prefix backend
+      - run: npm audit --include=dev --prefix frontend
       - run: npm test --prefix backend
       - run: node --test frontend/tests/*.test.js
       - run: npm run lint --prefix frontend
       - run: npm run build --prefix frontend
+        env:
+          VITE_API_URL: https://karigari-api-staging.onrender.com
+      - run: npm run verify:artifact --prefix backend
+      - name: Disposable replica set and restore drill
+        run: |
+          docker run --rm --network none --entrypoint /usr/local/bin/node \
+            -v "$(command -v node):/usr/local/bin/node:ro" \
+            -v "$PWD/backend:/app:ro" -w /app mongo:8.0-noble \
+            scripts/testCheckoutIntegration.js --restore-drill

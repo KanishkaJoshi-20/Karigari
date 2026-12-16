@@ -5,9 +5,8 @@ import { releaseExpiredReservationsIfDue } from "../services/reservationService.
 // Utility to replace missing/dummy local images with a robust generated placeholder
 const formatProductImage = (productDoc) => {
   const p = typeof productDoc.toObject === 'function' ? productDoc.toObject() : productDoc;
-  if (!p.image || p.image.startsWith("/uploads/") || p.image === "/images/sample.jpg") {
-    // Generate an aesthetic placeholder holding the product's name
-    p.image = `https://placehold.co/600x600/e2e8f0/1e293b?text=${encodeURIComponent(p.name || 'Product')}`;
+  if (typeof p.image !== "string" || !p.image || p.image.startsWith("/uploads/") || p.image === "/images/sample.jpg") {
+    p.image = "/productImg/placeholder.svg";
   }
   return p;
 };

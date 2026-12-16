@@ -25,11 +25,12 @@ const isTransientWriteConflict = (err) =>
 async function restoreOrderStock(orderItems, session = null) {
   const options = session ? { session } : {};
   for (const item of orderItems) {
-    await Product.updateOne(
+    const restored = await Product.updateOne(
       { _id: item.product },
       { $inc: { countInStock: item.qty } },
       options
     );
+    if (restored?.matchedCount === 0) throw new Error("Reserved product missing. Check stock.");
   }
 }
 
@@ -42,6 +43,7 @@ async function attemptReleaseSingleReservation(orderId, now) {
     reservationExpiresAt: { $lte: now },
   };
   const cancelUpdate = {
+    $push: { statusHistory: { stage: "Cancelled", at: now } },
     $set: {
       fulfillmentStatus: "Cancelled",
       cancelledAt: now,

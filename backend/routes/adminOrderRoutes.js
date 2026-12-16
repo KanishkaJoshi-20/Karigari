@@ -1,10 +1,12 @@
+import { orderAlerts } from "../services/operationsHealth.js";
+import { shipmentDetails } from "../utils/shipment.js";
 import mongoose from "mongoose";
 import Product from "../models/product.js";
 import express from "express";
 import { notice, mailDeliveryActive } from "../services/orderNotifications.js";
 import { releaseExpiredReservations } from "../services/reservationService.js";
 import { reconcileOrderWithGateway } from "../controllers/paymentController.js";
-import { sandboxPaymentsEnabled } from "../services/razorpayServices.js";
+import { activePaymentMethod } from "../services/razorpayServices.js";
 import Order from "../models/order.js";
 import { admin, protect } from "../middleware/authMiddleware.js";
 import asyncHandler from "../middleware/asyncHandler.js";
@@ -18,7 +20,17 @@ router.get("/", asyncHandler(async (req, res, next) => {
   const orders = await Order.find({})
     .populate("user", "id name email")
     .sort({ createdAt: -1 });
-  res.json(orders.map(order => ({ ...order.toJSON(), mail: order.notifications.map(n => ({ kind: n.kind, stage: n.stage, status: n.status })) })));
+  res.json(orders.map(order => ({ ...order.toJSON(), adminUnread: !!order.adminUnread, mail: order.notifications.map(n => ({ kind: n.kind, stage: n.stage, status: n.status })) })));
+}));
+
+router.get("/unread", asyncHandler(async (_req, res) => {
+  res.set("Cache-Control","no-store").json(await orderAlerts());
+}));
+
+router.put("/:id/read", asyncHandler(async (req, res) => {
+  const result = await Order.updateOne({ _id: req.params.id }, { $set: { adminUnread: false } });
+  if (!result.matchedCount) return res.status(404).json({ message: "Order not found" });
+  res.json({ adminUnread: false });
 }));
 
 const steps = ["Placed", "Confirmed", "Processing", "Ready to ship", "Shipped", "Delivered"];
@@ -36,21 +48,18 @@ const advanceOrder = asyncHandler(async (req, res) => {
   }
   const update = { fulfillmentStatus: next };
   if (next === "Shipped") {
-    const { courier, trackingNumber } = req.body;
-    if (![courier, trackingNumber].every(v => typeof v === "string" && v.trim() && v.length <= 120)) {
-      return res.status(400).json({ message: "Enter a courier and tracking number." });
-    }
-    update.shipment = { courier: courier.trim(), trackingNumber: trackingNumber.trim() };
+    update.shipment = shipmentDetails(req.body);
+    if (!update.shipment) return res.status(400).json({ message: "Enter a courier, tracking number and an optional HTTPS tracking link." });
   }
   if (next === "Delivered") Object.assign(update, { isDelivered: true, deliveredAt: new Date() });
-  const changes = { $set: update };
+  const changes = { $set: { ...update, adminUnread: false }, $push: { statusHistory: { stage: next, at: update.deliveredAt || new Date() } } };
   if (mailDeliveryActive()) {
     let recipient = order.notifications.find(n => n.kind === "customer")?.recipient;
     if (!recipient && order.user) {
       const populated = await order.populate("user", "email");
       recipient = populated.user?.email;
     }
-    if (recipient) changes.$push = { notifications: notice("customer", recipient, next) };
+    if (recipient) changes.$push.notifications = notice("customer", recipient, next);
   }
   const updated = await Order.findOneAndUpdate(
     { _id: order._id, isDelivered: false, "paymentResult.refundStatus": null, fulfillmentStatus: order.fulfillmentStatus ?? null },
@@ -102,6 +111,8 @@ async function executeCancellation(orderId, reason, session) {
     },
     $unset: { reservationExpiresAt: "" },
   };
+  update.$push = { statusHistory: { stage: "Cancelled", at: update.$set.cancelledAt } };
+  update.$set.adminUnread = false;
   // Preserve provider references and refund totals during concurrent updates.
   if (existing.isPaid && !existing.paymentResult?.refundStatus) {
     update.$set["paymentResult.refundStatus"] = "Refund pending";
@@ -110,7 +121,7 @@ async function executeCancellation(orderId, reason, session) {
   }
   if (mailDeliveryActive()) {
     const recipient = existing.notifications.find(n => n.kind === "customer")?.recipient;
-    if (recipient) update.$push = { notifications: notice("customer", recipient, "Cancelled") };
+    if (recipient) update.$push.notifications = notice("customer", recipient, "Cancelled");
   }
 
   const cancelled = await Order.findOneAndUpdate(
@@ -167,12 +178,12 @@ router.put("/:id/cancellation", asyncHandler(async (req, res) => {
 }));
 
 router.post("/:id/reconcile-payment", asyncHandler(async (req, res) => {
-  if (!sandboxPaymentsEnabled()) {
+  if (!activePaymentMethod()) {
     return res.status(503).json({ message: "Online payment reconciliation is currently unavailable." });
   }
   const order = await Order.findById(req.params.id);
   if (!order) return res.status(404).json({ message: "Order not found" });
-  if (order.paymentMethod !== "RazorpayTest") {
+  if (order.paymentMethod !== activePaymentMethod()) {
     return res.status(400).json({ message: "Only Razorpay orders can be reconciled with the gateway." });
   }
   const outcome = await reconcileOrderWithGateway(order);

@@ -1,6 +1,6 @@
-import StorePolicies from "./pages/StorePolicies";
+const StorePolicies = lazy(() => import("./pages/StorePolicies"));
 import React, { Suspense, lazy, useEffect } from 'react'
-import { BrowserRouter, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { useDispatch, useSelector } from 'react-redux'
 import { fetchWishlist } from './redux/slices/wishlistSlice'
 import { fetchUserCart } from './redux/slices/cartSlice'
@@ -8,17 +8,17 @@ import UserLayout from './components/Layout/UserLayout'
 import Home from './pages/Home'
 import { Toaster, toast } from 'sonner'
 import { logout } from './redux/slices/authSlice'
-import Recover from "./pages/Recover";
-import Login from './pages/Login'
-import Register from './pages/Register'
-import Profile from './pages/Profile'
-import CollectionPage from './pages/CollectionPage'
-import ProductDetails from './components/Products/ProductDetails'
-import WishlistPage from './pages/WishlistPage'
-import Checkout from './components/Cart/Checkout'
-import OrderConfirmation from './pages/OrderConfirmation'
-import OrderDetailPage from './pages/OrderDetailPage'
-import MyOrders from './pages/MyOrderPage'
+const Recover = lazy(() => import("./pages/Recover"));
+const Login = lazy(() => import("./pages/Login"));
+const Register = lazy(() => import("./pages/Register"));
+const Profile = lazy(() => import("./pages/Profile"));
+const CollectionPage = lazy(() => import("./pages/CollectionPage"));
+const ProductDetails = lazy(() => import("./components/Products/ProductDetails"));
+const WishlistPage = lazy(() => import("./pages/WishlistPage"));
+const Checkout = lazy(() => import("./components/Cart/Checkout"));
+const OrderConfirmation = lazy(() => import("./pages/OrderConfirmation"));
+const OrderDetailPage = lazy(() => import("./pages/OrderDetailPage"));
+const MyOrders = lazy(() => import("./pages/MyOrderPage"));
 const AdminLayout = lazy(() => import('./components/Admin/AdminLayout'));
 const AdminHomePage = lazy(() => import('./pages/AdminHomePage'));
 const AdminProductsPage = lazy(() => import('./pages/AdminProductsPage'));
@@ -26,10 +26,24 @@ const AdminOrdersPage = lazy(() => import('./pages/AdminOrdersPage'));
 const AdminUsersPage = lazy(() => import('./pages/AdminUsersPage'));
 const CustomCrochet = lazy(() => import('./pages/CustomCrochet'));
 const GiftBuilder = lazy(() => import('./pages/GiftBuilder'));
-import AboutUs from './pages/AboutUs'
-import ContactUs from './pages/ContactUs'
-import AuthSuccess from './pages/AuthSuccess'
+const AboutUs = lazy(() => import("./pages/AboutUs"));
+const ContactUs = lazy(() => import("./pages/ContactUs"));
+const AuthSuccess = lazy(() => import("./pages/AuthSuccess"));
 import ErrorBoundary from './components/ErrorBoundary'
+
+function PageTitle() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    const names = { collections: "Shop", product: "Product details", login: "Sign in", register: "Register",
+      checkout: "Checkout", profile: "Profile", wishlist: "Wishlist", "my-orders": "My orders",
+      order: "Order details", "order-confirmation": "Order confirmation", policies: "Store policies",
+      about: "About us", contact: "Contact", "custom-crochet": "Custom orders", admin: "Admin",
+      "gift-builder": "Gift builder", recover: "Recover account" };
+    const name = names[pathname.split("/")[1]];
+    document.title = (name ? name + " | " : "") + "Karigari by Nisha Khitoliya";
+  }, [pathname]);
+  return null;
+}
 
 function App() {
   const dispatch = useDispatch();
@@ -62,6 +76,7 @@ function App() {
   return (
     <ErrorBoundary>
       <BrowserRouter>
+        <PageTitle />
         <Toaster position="top-right" />
       <Suspense fallback={<p className="p-6">Loading page...</p>}>
       <Routes>

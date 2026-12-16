@@ -1,5 +1,7 @@
 import mongoose from "mongoose";
 import "../config/env.js";
+import { validateDeployment } from "../config/deployment.js";
+import { databaseTarget } from "../config/targets.js";
 import User from "../models/user.js";
 
 // Run privately after verifying the owner controls this specific Google-linked account.
@@ -7,6 +9,8 @@ const [id, database, option] = process.argv.slice(2);
 if (!mongoose.isObjectIdOrHexString(id) || !database || !["--check", "--apply"].includes(option)) {
   throw new Error("Usage: npm run owner:provision -- <verified-user-id> <expected-database-name> --check|--apply");
 }
+validateDeployment(process.env);
+if (databaseTarget(process.env.MONGO_URI)?.name !== database) throw new Error("Wrong target database.");
 try {
   await mongoose.connect(process.env.MONGO_URI, { autoIndex: false, autoCreate: false });
   if (mongoose.connection.name !== database) throw new Error("Unexpected database; stopping.");

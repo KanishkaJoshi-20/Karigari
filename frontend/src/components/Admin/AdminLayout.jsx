@@ -28,6 +28,32 @@ const AdminLayout = () => {
     return () => controller.abort();
   }, [isAdmin]);
 
+  const [attention, setAttention] = useState(null);
+  const [unread, setUnread] = useState(0);
+  useEffect(() => {
+    if (!isAdmin) return;
+    let active;
+    const check = () => {
+      if (document.hidden) return;
+      active?.abort();
+      const controller = new AbortController();
+      active = controller;
+      api.get("/admin/orders/unread", { signal: controller.signal })
+        .then(({ data }) => { if (!controller.signal.aborted) { setUnread(data.count); setAttention(data.attention); } })
+        .catch(() => { if (!controller.signal.aborted) setUnread(null); });
+    };
+    check();
+    const timer = setInterval(check, 60000);
+    document.addEventListener("visibilitychange", check);
+    window.addEventListener("orders:changed", check);
+    return () => {
+      active?.abort();
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", check);
+      window.removeEventListener("orders:changed", check);
+    };
+  }, [isAdmin]);
+
   const toggleSidebar = () => {
     setIsSidebarOpen(!isSidebarOpen);
   };
@@ -114,6 +140,16 @@ const AdminLayout = () => {
             <span className="shrink-0 rounded bg-amber-200 px-2 py-0.5 text-xs font-bold uppercase tracking-wide">Test Mode</span>
           </div>
         )}
+        <div role="status">
+          {unread !== null && attention && Object.values(attention).some(n => n > 0) && (
+            <Link to="/admin/orders" className="mb-4 block rounded bg-red-50 p-3 text-sm text-red-900 underline">
+              Review orders · Refunds {attention.refunds} · Email issues {attention.mail} · Overdue reservations {attention.reservations} · Payment setup delays {attention.payments}
+            </Link>
+          )}
+          {unread !== 0 && <Link to="/admin/orders" className="mb-4 block rounded bg-amber-50 p-3 text-sm underline">
+            {unread === null ? "Payment alerts unavailable. Check orders manually." : "New payments (" + unread + ") · Review orders"}
+          </Link>}
+        </div>
         <Outlet />
       </main>
 

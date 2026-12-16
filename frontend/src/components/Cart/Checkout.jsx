@@ -6,7 +6,7 @@ import { createOrder } from "../../redux/slices/orderSlice";
 import { clearCart, discardGuestCart, mergeGuestCart } from "../../redux/slices/cartSlice";
 import api from "../../api/axiosConfig";
 import { getUserProfile, updateUserProfile } from "../../redux/slices/authSlice";
-import { payTestOrder } from "../../services/paymentService";
+import { payOrder } from "../../services/paymentService";
 import { getImageUrl } from "../../utils/getImageUrl";
 import { clearGiftNote, readGiftNote, writeGiftNote } from "../../utils/userScopedStorage";
 
@@ -22,10 +22,10 @@ const AddressForm = ({ shippingAddress, onChange, onSubmit, hasSavedAddress, onC
     <h3 className="text-lg font-medium">Contact Details</h3>
 
     <div>
-      <label className="block text-gray-700">Email</label>
+      <label htmlFor="delivery-email" className="block text-gray-700">Email</label>
       <input
         type="email"
-        name="email" readOnly
+        id="delivery-email" name="email" readOnly
         value={shippingAddress.email}
         onChange={onChange}
         className="w-full p-2 border rounded"
@@ -34,20 +34,20 @@ const AddressForm = ({ shippingAddress, onChange, onSubmit, hasSavedAddress, onC
 
     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
       <div>
-        <label className="block text-gray-700">First Name</label>
+        <label htmlFor="delivery-firstName" className="block text-gray-700">First Name</label>
         <input
           type="text"
-          name="firstName"
+          id="delivery-firstName" name="firstName"
           value={shippingAddress.firstName}
           onChange={onChange}
           className="w-full p-2 border rounded"
         />
       </div>
       <div>
-        <label className="block text-gray-700">Last Name</label>
+        <label htmlFor="delivery-lastName" className="block text-gray-700">Last Name</label>
         <input
           type="text"
-          name="lastName"
+          id="delivery-lastName" name="lastName"
           value={shippingAddress.lastName}
           onChange={onChange}
           className="w-full p-2 border rounded"
@@ -56,10 +56,10 @@ const AddressForm = ({ shippingAddress, onChange, onSubmit, hasSavedAddress, onC
     </div>
 
     <div>
-      <label className="block text-gray-700">Phone</label>
+      <label htmlFor="delivery-phone" className="block text-gray-700">Phone</label>
       <input
         type="tel"
-        name="phone"
+        id="delivery-phone" name="phone"
         value={shippingAddress.phone}
         onChange={onChange}
         className="w-full p-2 border rounded"
@@ -70,10 +70,10 @@ const AddressForm = ({ shippingAddress, onChange, onSubmit, hasSavedAddress, onC
     <h3 className="text-lg font-medium mt-6">Shipping Address</h3>
 
     <div>
-      <label className="block text-gray-700">Address</label>
+      <label htmlFor="delivery-address" className="block text-gray-700">Address</label>
       <input
         type="text"
-        name="address"
+        id="delivery-address" name="address"
         value={shippingAddress.address}
         onChange={onChange}
         className="w-full p-2 border rounded"
@@ -83,10 +83,10 @@ const AddressForm = ({ shippingAddress, onChange, onSubmit, hasSavedAddress, onC
 
     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
       <div>
-        <label className="block text-gray-700">City</label>
+        <label htmlFor="delivery-city" className="block text-gray-700">City</label>
         <input
           type="text"
-          name="city"
+          id="delivery-city" name="city"
           value={shippingAddress.city}
           onChange={onChange}
           className="w-full p-2 border rounded"
@@ -94,10 +94,10 @@ const AddressForm = ({ shippingAddress, onChange, onSubmit, hasSavedAddress, onC
         />
       </div>
       <div>
-        <label className="block text-gray-700">Postal Code</label>
+        <label htmlFor="delivery-postalCode" className="block text-gray-700">Postal Code</label>
         <input
           type="text"
-          name="postalCode"
+          id="delivery-postalCode" name="postalCode" inputMode="numeric" autoComplete="postal-code"
           value={shippingAddress.postalCode}
           onChange={onChange}
           className="w-full p-2 border rounded"
@@ -110,10 +110,10 @@ const AddressForm = ({ shippingAddress, onChange, onSubmit, hasSavedAddress, onC
       <input name="state" required value={shippingAddress.state} onChange={onChange} className="w-full p-2 border rounded" />
     </label>
     <div>
-      <label className="block text-gray-700">Country</label>
+      <label htmlFor="delivery-country" className="block text-gray-700">Country</label>
       <input
         type="text"
-        name="country"
+        id="delivery-country" name="country"
         value={shippingAddress.country}
         onChange={onChange}
         className="w-full p-2 border rounded"
@@ -179,26 +179,26 @@ const SavedAddressView = ({ shippingAddress, onEdit, onContinue }) => (
   </div>
 );
 
-const PaymentMethodView = ({ sandboxPayments, paymentMethod, onMethodChange, onBack, onContinue }) => (
+const PaymentMethodView = ({ paymentsEnabled, paymentMethod, onMethodChange, onBack, onContinue }) => (
   <div>
     <h3 className="text-lg font-medium mb-4">Online Payment</h3>
     <div className="space-y-4">
-      {sandboxPayments ? (
+      {paymentsEnabled ? (
         <label
           className={`block border p-4 rounded cursor-pointer ${
-            paymentMethod === "RazorpayTest" ? "border-black bg-gray-50" : "border-gray-200"
+            paymentsEnabled ? "border-black bg-gray-50" : "border-gray-200"
           }`}
         >
           <div className="flex items-center gap-3">
             <input
               type="radio"
               name="paymentMethod"
-              value="RazorpayTest"
-              checked={paymentMethod === "RazorpayTest"}
-              onChange={() => onMethodChange("RazorpayTest")}
+              value={paymentMethod}
+              checked={paymentsEnabled}
+              onChange={() => onMethodChange(paymentMethod)}
               className="w-5 h-5 accent-black"
             />
-            <span className="font-medium">Razorpay Online Payment (Test Mode)</span>
+            <span className="font-medium">Razorpay Online Payment{paymentMethod === "RazorpayTest" && " (Test Mode)"}</span>
           </div>
           <p className="text-gray-500 text-sm mt-2 ml-8">
             Pay securely via UPI, cards, net banking, or wallets using Razorpay Standard Checkout. Cash on Delivery is not available.
@@ -206,7 +206,7 @@ const PaymentMethodView = ({ sandboxPayments, paymentMethod, onMethodChange, onB
         </label>
       ) : (
         <div role="alert" className="border border-amber-300 bg-amber-50 text-amber-900 p-4 rounded text-sm">
-          Online payments via Razorpay are currently disabled in this environment. Please contact support or configure Razorpay Test Mode credentials before completing checkout.
+          Online payments are unavailable. Refresh checkout or contact support for help.
         </div>
       )}
     </div>
@@ -221,7 +221,7 @@ const PaymentMethodView = ({ sandboxPayments, paymentMethod, onMethodChange, onB
       </button>
       <button
         type="button"
-        disabled={!sandboxPayments}
+        disabled={!paymentsEnabled}
         onClick={onContinue}
         className="flex-1 bg-black text-white py-3 rounded hover:bg-gray-800 transition disabled:opacity-50 disabled:cursor-not-allowed"
       >
@@ -293,10 +293,10 @@ const Checkout = () => {
   const { loading: creatingOrder } = useSelector((state) => state.orders);
 
   const [step, setStep] = useState(1);
-  const [paymentMethod, setPaymentMethod] = useState("RazorpayTest");
+  const [paymentMethod, setPaymentMethod] = useState("");
   const [loading, setLoading] = useState(false);
   const [isEditingAddress, setIsEditingAddress] = useState(false);
-  const [sandboxPayments, setSandboxPayments] = useState(false);
+  const paymentsEnabled = Boolean(paymentMethod);
   const [shippingPolicy, setShippingPolicy] = useState({
     fee: DEFAULT_SHIPPING_FEE,
     freeThreshold: DEFAULT_FREE_SHIPPING_THRESHOLD,
@@ -343,11 +343,16 @@ const Checkout = () => {
     const controller = new AbortController();
     if (userId) {
       api.get("/orders/options", { signal: controller.signal }).then(({ data }) => {
-        setSandboxPayments(Boolean(data.sandboxPayments));
+        setPaymentMethod(data.paymentMethods?.find(m => ["RazorpayTest", "Razorpay"].includes(m)) || "");
         if (Number.isFinite(data.shippingFee) && Number.isFinite(data.freeShippingThreshold)) {
           setShippingPolicy({ fee: data.shippingFee, freeThreshold: data.freeShippingThreshold });
         }
-      }).catch(() => {});
+      }).catch(() => {
+        if (!controller.signal.aborted) {
+          setPaymentMethod("");
+          toast.error("Unable to check payment options. Refresh checkout to retry.");
+        }
+      });
       dispatch(getUserProfile());
     }
     return () => controller.abort();
@@ -426,6 +431,11 @@ const Checkout = () => {
       toast.error("We currently deliver across India only.");
       return;
     }
+    if (!/^[1-9]\d{5}$/.test(String(shippingAddress.postalCode).trim())) {
+      toast.error("Enter a six-digit Indian PIN code.");
+      setIsEditingAddress(true);
+      return;
+    }
     if (saveAddress) {
       const { phone, address, city, state, postalCode, country } = shippingAddress;
       try { await dispatch(updateUserProfile({ phone, address, city, state, postalCode, country })).unwrap(); }
@@ -445,7 +455,7 @@ const Checkout = () => {
         toast.error("Your cart is empty");
         return;
       }
-      if (!sandboxPayments) {
+      if (!paymentsEnabled) {
         toast.error("Online payment via Razorpay is currently unavailable.");
         return;
       }
@@ -467,7 +477,7 @@ const Checkout = () => {
           postalCode: shippingAddress.postalCode,
           country: shippingAddress.country,
         },
-        paymentMethod: "RazorpayTest",
+        paymentMethod,
       };
 
       const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify([user._id, orderData])));
@@ -476,7 +486,17 @@ const Checkout = () => {
       sessionStorage.setItem(attempt, key);
       orderData.idempotencyKey = key;
       if (account.current !== userId) return;
-      const order = activeOrderRef.current || await dispatch(createOrder(orderData)).unwrap();
+      let order = activeOrderRef.current;
+      if (!order) {
+        try {
+          order = await dispatch(createOrder(orderData)).unwrap();
+        } catch (error) {
+          if (typeof error === "string" && error.includes("checkout attempt expired or was cancelled")) {
+            sessionStorage.removeItem(attempt);
+          }
+          throw error;
+        }
+      }
       if (account.current !== userId) return;
       activeOrderRef.current = order;
 
@@ -484,7 +504,7 @@ const Checkout = () => {
       clearGiftNote(user?._id);
 
       try {
-        const paymentOutcome = await payTestOrder(order._id);
+        const paymentOutcome = await payOrder(order._id);
         if (account.current !== userId) return;
         dispatch(clearCart());
         if (paymentOutcome?.outcome === "paid") {
@@ -492,7 +512,9 @@ const Checkout = () => {
           navigate(`/order-confirmation?orderId=${order._id}`);
           return;
         }
-        if (paymentOutcome?.outcome === "failed") {
+        if (paymentOutcome?.outcome === "closed") {
+          toast.info(paymentOutcome.reason);
+        } else if (paymentOutcome?.outcome === "failed") {
           toast.error(paymentOutcome.reason || "Payment failed. You can retry from your order details.");
         } else {
           toast.info("Payment was not completed. You can retry from your order details.");
@@ -504,7 +526,6 @@ const Checkout = () => {
       }
       navigate(`/order/${order._id}`);
     } catch (error) {
-      console.error("Order error:", error);
       const message = typeof error === "string" ? error : (error?.message || error?.data?.message || "Failed to place order");
       toast.error(message);
     } finally {
@@ -551,7 +572,7 @@ const Checkout = () => {
 
           {step === 2 && (
             <PaymentMethodView
-              sandboxPayments={sandboxPayments}
+              paymentsEnabled={paymentsEnabled}
               paymentMethod={paymentMethod}
               onMethodChange={setPaymentMethod}
               onBack={() => setStep(1)}

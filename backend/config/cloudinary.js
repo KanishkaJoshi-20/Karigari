@@ -1,10 +1,14 @@
 import { createHash } from "node:crypto";
 import "./env.js";
+import { validImageUrl } from "../utils/imageUrl.js";
 
 // Only server-defined parameters are signed. Uploaded filenames are never used as paths.
 export async function uploadProductImage(file, transport = fetch) {
   const { CLOUDINARY_CLOUD_NAME: cloud, CLOUDINARY_API_KEY: key, CLOUDINARY_API_SECRET: secret } = process.env;
-  const stagingMismatch = process.env.APP_ENV === "staging" && cloud !== process.env.STAGING_CLOUDINARY_CLOUD_NAME;
+  const stagingMismatch = process.env.APP_ENV === "staging" && (
+    process.env.STAGING_CLOUDINARY_UPLOADS !== "enabled" ||
+    cloud !== process.env.STAGING_CLOUDINARY_CLOUD_NAME || cloud === "dqovv3j9x"
+  );
   if (!cloud || !key || !secret || stagingMismatch) {
     const err = new Error("Image storage is not configured.");
     err.statusCode = 503;
@@ -27,7 +31,7 @@ export async function uploadProductImage(file, transport = fetch) {
   if (!response.ok) throw new Error("Image storage rejected the upload");
   const data = await response.json();
   if (data.resource_type !== "image" || !["jpg", "jpeg", "png", "webp", "gif"].includes(data.format) ||
-      typeof data.secure_url !== "string" || new URL(data.secure_url).protocol !== "https:") {
+      !validImageUrl(data.secure_url, cloud)) {
     throw new Error("Image storage returned an invalid image");
   }
   return data.secure_url;

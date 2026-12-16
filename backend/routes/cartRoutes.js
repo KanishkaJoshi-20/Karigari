@@ -17,8 +17,8 @@ async function loadCleanUserCart(userId) {
   for (const item of cartItems) {
     if (item.product) {
       if (item.product.countInStock > 0 && item.quantity > item.product.countInStock) {
+        // Cap the displayed quantity without overwriting a concurrent cart edit.
         item.quantity = item.product.countInStock;
-        await item.save();
       }
       validItems.push(item);
     } else {
@@ -38,6 +38,32 @@ router.get("/", protect, asyncHandler(async (req, res) => {
   const validItems = await loadCleanUserCart(req.user._id);
   res.json(validItems);
 }));
+
+// Compare the quantity read with the stored value so simultaneous adds cannot lose a unit.
+export async function addCartQuantity(user, product, qty, stock, cap = false) {
+  const key = { user, product };
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const item = await Cart.findOne(key);
+    const next = (item?.quantity || 0) + qty;
+    if (!cap && next > stock) return null;
+    const quantity = Math.min(stock, next);
+    if (item) {
+      const saved = await Cart.findOneAndUpdate(
+        { ...key, _id: item._id, quantity: item.quantity }, { $set: { quantity } },
+        { returnDocument: "after" }
+      ).populate("product");
+      if (saved) return saved;
+    } else {
+      try {
+        const created = await Cart.create({ ...key, quantity });
+        return created.populate("product");
+      } catch (err) {
+        if (err.code !== 11000) throw err;
+      }
+    }
+  }
+  throw Object.assign(new Error("Cart changed. Refresh before adding again."), { statusCode: 409 });
+}
 
 router.post("/", protect, asyncHandler(async (req, res) => {
   await releaseExpiredReservationsIfDue().catch(() => 0);
@@ -60,23 +86,11 @@ router.post("/", protect, asyncHandler(async (req, res) => {
     throw new Error("Quantity must be at least 1");
   }
 
-  let cartItem = await Cart.findOne({ user: req.user._id, product: productId });
-  if ((cartItem?.quantity ?? 0) + qty > product.countInStock) {
+  const populatedItem = await addCartQuantity(req.user._id, productId, qty, product.countInStock);
+  if (!populatedItem) {
     res.status(400);
     throw new Error("Requested quantity exceeds available stock");
   }
-  if (cartItem) {
-    cartItem.quantity += qty;
-    cartItem = await cartItem.save();
-  } else {
-    cartItem = await Cart.create({
-      user: req.user._id,
-      product: productId,
-      quantity: qty,
-    });
-  }
-
-  const populatedItem = await cartItem.populate("product");
   res.status(201).json(populatedItem);
 }));
 
@@ -136,16 +150,7 @@ router.post("/merge", protect, asyncHandler(async (req, res) => {
       const product = productMap.get(productId);
       if (!product || product.countInStock < 1) continue;
 
-      const existing = await Cart.findOne({ user: req.user._id, product: productId });
-      const mergedQty = Math.min(product.countInStock, (existing?.quantity ?? 0) + guestQty);
-      if (mergedQty < 1) continue;
-
-      if (existing) {
-        existing.quantity = mergedQty;
-        await existing.save();
-      } else {
-        await Cart.create({ user: req.user._id, product: productId, quantity: mergedQty });
-      }
+      await addCartQuantity(req.user._id, productId, guestQty, product.countInStock, true);
     }
   }
 

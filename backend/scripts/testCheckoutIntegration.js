@@ -1,3 +1,4 @@
+import { restoreDrill } from "./restoreDrill.js";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import net from "node:net";
@@ -16,7 +17,7 @@ await new Promise(ok=>probe.close(ok));
 const db = "karigari_test_" + crypto.randomBytes(8).toString("hex");
 const address = "127.0.0.1:" + port;
 const uri = "mongodb://" + address + "/" + db + "?directConnection=true";
-Object.assign(process.env, { NODE_ENV:"test", APP_ENV:"test", MONGO_URI:uri,
+Object.assign(process.env, { NODE_ENV:"test", APP_ENV:"test", ENABLE_LIVE_PAYMENTS:"false", CHECKOUT_PAUSED:"false", MONGO_URI:uri,
   JWT_SECRET:crypto.randomUUID(), SESSION_SECRET:crypto.randomUUID(), ORDER_EMAIL_MODE:"off", PAYMENTS_MODE:"test",
   GOOGLE_CLIENT_ID:"", GOOGLE_CLIENT_SECRET:"", RESEND_API_KEY:"", RAZORPAY_KEY_ID:"rzp_test_integration", RAZORPAY_KEY_SECRET:crypto.randomUUID(), RAZORPAY_WEBHOOK_SECRET:crypto.randomUUID() });
 const mongo = spawn("mongod", ["--dbpath",dir,"--bind_ip","127.0.0.1","--port",String(port),"--replSet","karigariQA",
@@ -108,6 +109,8 @@ try {
   const updatedLateDoc=await Order.findById(raceOrder._id);
   assert.equal(updatedLateDoc.paymentResult.status,"captured_needs_refund");
   assert.equal(updatedLateDoc.paymentResult.refundStatus,"Refund pending");
+  const lateSummary = await request("POST","/payment/reconcile",{orderId:raceOrder._id},customer);
+  assert.deepEqual(lateSummary, {paid:true, cancelled:true, status:"captured_needs_refund", refundStatus:"Refund pending"});
   const webhook = async (event, status, paymentId) => {
     const raw = JSON.stringify({event, payload:{payment:{entity:{id:paymentId, order_id:"order_qa_paid", amount:99900, currency:"INR", status}}}});
     const signature = crypto.createHmac("sha256",process.env.RAZORPAY_WEBHOOK_SECRET).update(raw).digest("hex");
@@ -116,7 +119,11 @@ try {
   };
   await Order.updateOne({_id:freeOrder._id},{$set:{"paymentResult.razorpayOrderId":"order_qa_paid"}});
   await webhook("payment.failed","failed","pay_declined");
+  process.env.CHECKOUT_PAUSED = "true";
+  assert.deepEqual((await request("GET","/orders/options",null,customer)).paymentMethods,[]);
+  await request("POST","/payment/create-order",{orderId:freeOrder._id},customer,503);
   await Promise.all([1,2].map(()=>webhook("payment.captured","captured","pay_qa")));
+  process.env.CHECKOUT_PAUSED = "false";
   await webhook("payment.failed","failed","pay_declined");
   const paidDoc = await Order.findById(freeOrder._id);
   assert.equal(paidDoc.paymentResult.status,"captured");
@@ -126,12 +133,56 @@ try {
   assert.equal((await Order.findById(freeOrder._id)).paymentResult.refundStatus,"Refund pending");
   assert.equal((await request("GET","/products/"+freeItem._id)).countInStock,2);
   await request("POST","/payment/failed",{orderId:freeOrder._id,razorpay_payment_id:"pay_declined"},customer2,404);
+  const last = await request("POST","/admin/products",{ name:"QA Final item",category:"Purse",brand:"Karigari",
+    description:"Concurrency test fixture",price:998,countInStock:1,image:"/productImg/Sunflower.jpeg" },owner,201);
+  const claim = token => fetch(baseServerUrl+"/api/orders",{method:"POST",headers:{
+    "content-type":"application/json",Authorization:"Bearer "+token},body:JSON.stringify({...body,
+    idempotencyKey:crypto.randomUUID(),orderItems:[{product:last._id,qty:1,price:1}],totalPrice:1})});
+  const results = await Promise.all([claim(customer),claim(customer2)]);
+  assert.deepEqual(results.map(r=>r.status).sort(),[201,400]);
+  const winner = await results.find(r=>r.status===201).json();
+  assert.equal(winner.totalPrice,1068);
+  assert.equal((await request("GET","/products/"+last._id)).countInStock,0);
+  await request("DELETE","/admin/products/"+last._id,null,owner,409);
+  const winnerId = "/admin/orders/"+winner._id;
+  await request("PUT",winnerId+"/fulfillment",{status:"Confirmed"},owner,409);
+  await Order.updateOne({_id:winner._id},{$set:{"paymentResult.razorpayOrderId":"order_qa_winner"}});
+  const snapshot = await Order.findById(winner._id);
+  assert.ok(await confirmCapture(snapshot,{id:"pay_qa_winner",order_id:"order_qa_winner",amount:106800,status:"captured",currency:"INR"}));
+  assert.equal((await Order.findById(winner._id)).adminUnread,true);
+  await request("PUT",winnerId+"/read",{},customer,403);
+  await request("PUT",winnerId+"/read",{},owner);
+  for (const status of ["Confirmed","Processing","Ready to ship","Shipped","Delivered","Delivered"]) {
+    await request("PUT",winnerId+"/fulfillment",{status,courier:"QA",trackingNumber:"QA1",trackingUrl:"https://example.invalid/check"},owner);
+  }
+  const delivered = await Order.findById(winner._id);
+  assert.deepEqual(delivered.statusHistory.map(item=>item.stage),["Placed","Confirmed","Processing","Ready to ship","Shipped","Delivered"]);
+  assert.equal(delivered.adminUnread,false);
+  assert.equal(delivered.isDelivered,true);
+  await request("PUT",winnerId+"/cancellation",{reason:"Already delivered"},owner,409);
+  console.log("PASS: final-item contention, price integrity, paid shipment, timeline and access checks");
   console.log("PASS: signed webhook replays, delayed failure, paid cancellation race, refund flag and owner isolation");
   const wakeOrder=await request("POST","/orders",{...body,idempotencyKey:crypto.randomUUID(),orderItems:[{product:raceItem._id,qty:2}]},customer,201);
   assert.equal((await request("GET","/products/"+raceItem._id)).countInStock,2);
   stopReservationExpiry();
   await Order.updateOne({_id:wakeOrder._id},{$set:{reservationExpiresAt:new Date(Date.now()-60000)}});
   assert.equal((await request("GET","/products/"+raceItem._id)).countInStock,4);
+  await request("DELETE","/cart",null,customer);
+  await Promise.all([1,2].map(()=>request("POST","/cart",{productId:raceItem._id,quantity:1},customer,201)));
+  assert.equal((await request("GET","/cart",null,customer))[0].quantity,2);
+  // Close and reopen the HTTP listener and MongoDB connection before reading the same persisted order.
+  await new Promise(ok=>appServer.close(ok));
+  appServer = null;
+  await mongoose.disconnect();
+  await mongoose.connect(uri,{serverSelectionTimeoutMS:3000,autoIndex:false,autoCreate:false});
+  assert.equal((await mongoose.connection.db.admin().command({serverStatus:1})).pid,mongo.pid);
+  appServer=await new Promise(ok=>{ const s=app.listen(0,"127.0.0.1",()=>ok(s)); });
+  const resumed = await request("GET","/orders/"+winner._id,null,owner);
+  assert.equal(resumed.isPaid,true);
+  assert.equal(resumed.statusHistory.length,6);
+  assert.equal(resumed.shipment.trackingNumber,"QA1");
+  console.log("PASS concurrent cart adds and persisted delivery after reconnect");
+  if (process.argv.includes("--restore-drill")) await restoreDrill(mongoose.connection,uri,mongo.pid,dir);
   console.log("PASS: registration, admin login, product creation, Razorpay-only totals (₹70/<999 & free/999), COD rejection, retry, cancellation, stock, multi-user cart isolation, /health & /ready, and atomic reservation expiry.");
 } finally {
   if(appServer) await new Promise(ok=>appServer.close(ok));

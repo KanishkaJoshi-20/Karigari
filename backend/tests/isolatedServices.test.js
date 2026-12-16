@@ -93,3 +93,31 @@ test("refund reconciliation preserves the block on empty or rejected gateway res
     assert.equal(result.refundedAmount, status === "processed" ? 10000 : 0);
   }
 });
+
+test("staging remains read-only by default and always rejects the client's image cloud", async t => {
+  const keys = ["STAGING_CLOUDINARY_UPLOADS", "CLOUDINARY_CLOUD_NAME", "STAGING_CLOUDINARY_CLOUD_NAME"];
+  const before = keys.map(key => process.env[key]);
+  t.after(() => keys.forEach((key,i) => {
+    if (before[i] === undefined) delete process.env[key];
+    else process.env[key] = before[i];
+  }));
+  let calls = 0;
+  const transport = async () => { calls++; throw Error("unexpected upload"); };
+  delete process.env.STAGING_CLOUDINARY_UPLOADS;
+  process.env.CLOUDINARY_CLOUD_NAME = process.env.STAGING_CLOUDINARY_CLOUD_NAME = "fixture";
+  await assert.rejects(uploadProductImage({}, transport), {statusCode:503});
+  process.env.STAGING_CLOUDINARY_UPLOADS = "enabled";
+  process.env.CLOUDINARY_CLOUD_NAME = process.env.STAGING_CLOUDINARY_CLOUD_NAME = "dqovv3j9x";
+  await assert.rejects(uploadProductImage({}, transport), {statusCode:503});
+  assert.equal(calls,0);
+});
+
+test("reconcile keeps paid and cancelled distinct after late capture", async t => {
+  const {reconcile} = await import("../controllers/paymentController.js");
+  const order = new Order({isPaid:true, fulfillmentStatus:"Cancelled", paymentMethod:"RazorpayTest",
+    paymentResult:{status:"captured_needs_refund", refundStatus:"Refund pending"}});
+  t.mock.method(Order, "findOne", async () => order);
+  let result;
+  await reconcile({user:{_id:"qa"},body:{orderId:String(order._id)}}, {json(value){result=value;}});
+  assert.deepEqual(result,{paid:true,cancelled:true,status:"captured_needs_refund",refundStatus:"Refund pending"});
+});

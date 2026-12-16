@@ -1,3 +1,4 @@
+import { paymentOutcome } from "./paymentOutcome";
 import api, { isTransientNetworkError } from "../api/axiosConfig";
 
 let checkoutScript;
@@ -7,12 +8,19 @@ function loadCheckout() {
     checkoutScript = new Promise((resolve, reject) => {
       const script = document.createElement("script");
       script.src = "https://checkout.razorpay.com/v1/checkout.js";
-      script.onload = resolve;
-      script.onerror = () => {
+      const timeout = setTimeout(failed, 20000);
+      script.onload = () => {
+        clearTimeout(timeout);
+        if (window.Razorpay) resolve();
+        else failed();
+      };
+      script.onerror = failed;
+      function failed() {
+        clearTimeout(timeout);
         checkoutScript = null;
         script.remove();
         reject(new Error("Unable to load Razorpay checkout. Please retry from your order."));
-      };
+      }
       document.head.appendChild(script);
     });
   }
@@ -32,12 +40,13 @@ export async function reconcileOrderPayment(orderId) {
   }
 }
 
-export async function payTestOrder(orderId) {
+export async function payOrder(orderId) {
   let status;
   let options;
   try {
     status = await reconcileOrderPayment(orderId);
-    if (status.paid) return { outcome: "paid" };
+    const current = paymentOutcome(status);
+    if (current.outcome !== "pending") return current;
     ({ data: options } = await api.post("/payment/create-order", { orderId }));
   } catch (error) {
     if (isTransientNetworkError(error)) {
@@ -71,7 +80,7 @@ export async function payTestOrder(orderId) {
       handler: async (details) => {
         try {
           const { data } = await api.post("/payment/verify-payment", { orderId, ...details });
-          finish({ outcome: data.paid ? "paid" : "pending" });
+          finish(paymentOutcome(data));
         } catch (error) {
           if (!settled) {
             settled = true;

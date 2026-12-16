@@ -1,18 +1,19 @@
+import { databaseTarget, stagingApi, stagingShop } from "./targets.js";
+
 // Fail before connecting to MongoDB or starting background workers.
 export function validateStaging(env) {
   const stagingHost = env.RENDER_EXTERNAL_HOSTNAME === "karigari-api-staging.onrender.com";
   if (stagingHost && env.APP_ENV !== "staging") throw new Error("Set APP_ENV=staging on the staging API.");
   if (env.APP_ENV !== "staging") return;
+  if (env.ENABLE_LIVE_PAYMENTS === "true") throw new Error("Live checkout is forbidden on staging.");
   if (env.GOOGLE_CLIENT_ID || env.GOOGLE_CLIENT_SECRET) {
     if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET ||
-        env.GOOGLE_CALLBACK_URL !== "https://karigari-api-staging.onrender.com/api/auth/google/callback" ||
-        env.FRONTEND_URL !== "https://karigari-staging.onrender.com") {
+        env.GOOGLE_CALLBACK_URL !== stagingApi + "/api/auth/google/callback" ||
+        env.FRONTEND_URL !== stagingShop) {
       throw new Error("Google sign-in needs a complete staging client and the staging redirect URLs.");
     }
   }
-  const uri = env.MONGO_URI || "";
-  const db = uri.split("?")[0].split("/").at(-1);
-  if (!/^mongodb(?:\+srv)?:\/\//.test(uri) || db !== "karigari_staging") {
+  if (databaseTarget(env.MONGO_URI)?.name !== "karigari_staging") {
     throw new Error("Staging requires the isolated karigari_staging database.");
   }
   if (env.PAYMENTS_MODE && !["test", "disabled", "off"].includes(env.PAYMENTS_MODE)) {

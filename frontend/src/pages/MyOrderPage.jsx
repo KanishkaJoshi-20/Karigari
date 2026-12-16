@@ -79,6 +79,11 @@ const MyOrders = () => {
                       Order {order.orderReference || order._id}
                       <span className="rounded bg-blue-50 px-2 py-1 text-xs text-blue-700">{order.isDelivered ? "Delivered" : order.fulfillmentStatus || "Placed"}</span>
                     </p>
+                    <p className="text-sm text-slate-700">
+                      {order.paymentResult?.refundStatus || (order.isPaid ? "Paid" :
+                        order.fulfillmentStatus === "Cancelled" ? "Closed" :
+                        order.paymentResult?.status === "failed" ? "Payment failed" : "Payment pending")}
+                    </p>
                     <p className="text-sm text-slate-500 mt-1">
                       {new Date(order.createdAt).toLocaleDateString("en-US", { year: 'numeric', month: 'short', day: 'numeric' })} • {order.orderItems.length} item{order.orderItems.length !== 1 ? "s" : ""}
                     </p>

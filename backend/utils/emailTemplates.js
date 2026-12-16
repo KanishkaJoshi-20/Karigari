@@ -149,7 +149,7 @@ const orderConfirmationTemplate = ({
                   <td width="50%" style="vertical-align: top; padding-left: 12px;">
                     <div style="background: #fdf8f5; border-radius: 8px; padding: 16px;">
                       <p style="margin: 0 0 8px; font-size: 12px; font-weight: 700; color: #8b5e3c; text-transform: uppercase; letter-spacing: 0.5px;">💳 Payment</p>
-                      <p style="margin: 0; font-size: 13px; color: #444; line-height: 1.6;">${escapeHtml(paymentMethod)}</p>
+                      <p style="margin: 0; font-size: 13px; color: #444; line-height: 1.6;">${escapeHtml(paymentMethod)}${paymentMethod === "COD" ? "" : " · Payment received"}</p>
                     </div>
                   </td>
                 </tr>

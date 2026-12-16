@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import mongoose from "mongoose";
 import Order from "../models/order.js";
-import { sandboxPaymentsEnabled } from "../services/razorpayServices.js";
+import { checkoutMethod } from "../services/razorpayServices.js";
 import Product from "../models/product.js";
 import { orderNotices } from "../services/orderNotifications.js";
 import { RESERVATION_TTL_MS, releaseExpiredReservations } from "../services/reservationService.js";
@@ -14,8 +14,8 @@ const isReplicaSetUnsupportedError = (err) =>
   String(err?.message || "").toLowerCase().includes("replica set");
 
 export const addOrderItems = asyncHandler(async (req, res, next) => {
-  const { orderItems, shippingAddress, paymentMethod, giftNote } = req.body;
-  const rawIdempotencyKey = req.get("Idempotency-Key") || req.body.idempotencyKey;
+  const { orderItems, shippingAddress, paymentMethod, giftNote } = req.body || {};
+  const rawIdempotencyKey = req.get("Idempotency-Key") || req.body?.idempotencyKey;
   const idempotencyKey =
     typeof rawIdempotencyKey === "string" && rawIdempotencyKey.trim()
       ? rawIdempotencyKey.trim()
@@ -45,11 +45,15 @@ export const addOrderItems = asyncHandler(async (req, res, next) => {
     res.status(400);
     throw new Error("We currently deliver across India only.");
   }
+  if (!/^[1-9]\d{5}$/.test(address.postalCode)) {
+    res.status(400);
+    throw new Error("Enter a six-digit Indian PIN code.");
+  }
   if (paymentMethod === "COD") {
     res.status(400);
     throw new Error("Cash on Delivery is no longer available. Please pay online using Razorpay.");
   }
-  if (paymentMethod !== "RazorpayTest" || !sandboxPaymentsEnabled()) {
+  if (!checkoutMethod() || paymentMethod !== checkoutMethod()) {
     res.status(400);
     throw new Error("Online payment via Razorpay is currently unavailable.");
   }
@@ -64,7 +68,7 @@ export const addOrderItems = asyncHandler(async (req, res, next) => {
     }
 
     const qty = Number(item.qty);
-    if (!Number.isInteger(qty) || qty < 1) {
+    if (!Number.isSafeInteger(qty) || qty < 1) {
       res.status(400);
       throw new Error("Order item quantity must be a positive integer");
     }
@@ -118,6 +122,10 @@ export const addOrderItems = asyncHandler(async (req, res, next) => {
     }
 
     const unitPrice = round2(dbProduct.price);
+    if (!Number.isFinite(unitPrice) || unitPrice <= 0) {
+      res.status(409);
+      throw new Error("An item has no valid price. Please contact support.");
+    }
     itemsSubtotal = round2(itemsSubtotal + unitPrice * qty);
 
     authoritativeOrderItems.push({
@@ -140,6 +148,7 @@ export const addOrderItems = asyncHandler(async (req, res, next) => {
     checkoutFingerprint: fingerprint,
     notifications: orderNotices(paymentMethod, req.user.email),
     fulfillmentStatus: "Placed",
+    statusHistory: [{ stage: "Placed", at: new Date() }],
     paymentMethod,
     paymentResult: { status: "pending" },
     reservationExpiresAt: new Date(Date.now() + RESERVATION_TTL_MS),

@@ -192,6 +192,7 @@ test("incomplete recipient information or non-India address is rejected before d
   await assert.rejects(addOrderItems(orderRequest({ shippingAddress: { ...address, phone: "" } }), res1, raise), /delivery contact/);
   assert.equal(res1.code, 400);
 
+  await assert.rejects(addOrderItems(orderRequest({ shippingAddress: { ...address, postalCode: "123" } }), response(), raise), /PIN code/);
   const res2 = response();
   await assert.rejects(addOrderItems(orderRequest({ shippingAddress: { ...address, country: "United States" } }), res2, raise), /India only/);
   assert.equal(res2.code, 400);

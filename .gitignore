@@ -1,0 +1,23 @@
+/node_modules/
+/.env
+/.env.*
+!/.env.example
+!/.env.*.example
+
+# Local packages, test output and private operator files
+node_modules/
+dist/
+coverage/
+*.log
+.env
+.env.*
+!.env.example
+!.env.*.example
+.npmrc
+*.pem
+*.key
+*.pfx
+*.archive.gz
+*.bundle
+/preservation/
+/backups/

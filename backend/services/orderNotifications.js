@@ -14,9 +14,23 @@ export function orderNotices(method, email) {
   return method === "COD" ? [notice("customer", email, "Placed"), notice("owner", undefined, "Placed")] : [];
 }
 export function captureNotices(email, env = process.env) {
-  if (!mailDeliveryActive(env) || !email) return [];
+  if (!mailDeliveryActive(env)) return [];
+  if (!email) return [notice("owner", undefined, "Placed")];
   return [notice("customer", email, "Placed"), notice("owner", undefined, "Placed")];
 }
+export function statusEmail(ref, stage) {
+  const details = {
+    Shipped: "Find your courier and tracking number in My Orders.",
+    Delivered: "For damaged, defective or incorrect items, contact support within 48 hours with your unboxing video.",
+    Cancelled: "Check My Orders for the payment status. Cancellation alone does not confirm a refund.",
+    "Refund pending": "Your refund is pending. Approved refunds take 5–7 business days.",
+    "Refund failed": "Please contact support with your order reference.",
+    "Partially refunded": "Check My Orders for the amount processed.",
+    Refunded: "The payment provider has processed the full refund."
+  };
+  return `<p>Order ${ref} &mdash; ${stage}</p><p>${details[stage] || "View the latest update in My Orders."}</p>`;
+}
+
 export async function deliverNextNotice() {
   if (process.env.NODE_ENV === "test" || !["sink", "test-inbox", "deliver"].includes(process.env.ORDER_EMAIL_MODE)) return false;
   const due = { status: { $in: ["pending", "sending"] }, dueAt: { $lte: new Date() } };
@@ -37,12 +51,12 @@ export async function deliverNextNotice() {
     if (item.attempts === 1) await Order.updateOne(match, { $set: { "notifications.$.firstAttemptAt": new Date() } });
     if (process.env.ORDER_EMAIL_MODE !== "sink") {
 
-      const to = item.kind === "owner" ? (process.env.ORDER_ALERT_EMAIL || process.env.MAIL_TEST_INBOX) : item.recipient;
+      const to = item.kind === "owner" ? (process.env.ORDER_EMAIL_MODE === "test-inbox" ? process.env.MAIL_TEST_INBOX : process.env.ORDER_ALERT_EMAIL) : item.recipient;
       if (!to || !process.env.EMAIL_FROM || !process.env.RESEND_API_KEY) throw new Error("Mail configuration incomplete");
       const ref = order.orderReference;
-      const html = item.kind === "owner" ? `<p>Open admin orders to pack ${ref}.</p>` :
+      const html = item.kind === "owner" ? `<p>Payment received for ${ref}. Check its current status in Admin Orders before packing.</p>` :
         item.stage === "Placed" ? orderConfirmationTemplate({ ...order.toObject(), customerName: order.shippingAddress.recipientName, orderId: ref }) :
-        `<p>Order ${ref} is now ${item.stage}. Your order details contain the latest shipping information.</p>`;
+        statusEmail(ref, item.stage);
       await sendEmail({ to, subject: `Karigari · ${ref} · ${item.stage}`, html, idempotencyKey: String(item._id) });
     }
     await Order.updateOne(match, { $set: { "notifications.$.status": process.env.ORDER_EMAIL_MODE === "sink" ? "simulated" : "sent" } });
@@ -55,7 +69,7 @@ export async function deliverNextNotice() {
 export function startNoticeDelivery() {
   if (!["sink", "test-inbox", "deliver"].includes(process.env.ORDER_EMAIL_MODE)) return;
   let busy = false;
-  setInterval(async () => {
+  return setInterval(async () => {
     if (busy) return;
     busy = true;
     try {

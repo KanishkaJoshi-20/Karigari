@@ -39,6 +39,7 @@ function PackingDetails({ order, refresh }) {
   const [reason, setReason] = useState("");
   const [courier, setCourier] = useState("");
   const [trackingNumber, setTrackingNumber] = useState("");
+  const [trackingUrl, setTrackingUrl] = useState("");
   const [busy, setBusy] = useState(false);
   const actionLockRef = useRef(false);
 
@@ -47,7 +48,8 @@ function PackingDetails({ order, refresh }) {
     actionLockRef.current = true;
     setBusy(true);
     try {
-      await api.put(`/admin/orders/${order._id}/${action}`, { status: next, courier, trackingNumber, reason });
+      await api.put(`/admin/orders/${order._id}/${action}`, { status: next, courier, trackingNumber, trackingUrl, reason });
+      window.dispatchEvent(new Event("orders:changed"));
       await refresh();
       toast.success("Order updated");
     } catch (error) {
@@ -82,11 +84,13 @@ function PackingDetails({ order, refresh }) {
   return (
     <details className="rounded-lg border bg-white p-4">
       <summary className="cursor-pointer font-medium flex flex-wrap items-center gap-2">
+        {order.adminUnread && <strong className="rounded bg-amber-100 px-2 text-sm text-amber-900">New payment</strong>}
         <span>{order.orderReference || order._id} · {current} · Rs {order.totalPrice}</span>
         <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${badge.cls}`}>
           {badge.label}
         </span>
       </summary>
+      {order.adminUnread && <button type="button" disabled={busy} onClick={() => update("read")} className="mt-3 underline">Mark as read</button>}
       <div className="mt-4 grid gap-4 md:grid-cols-2">
         <section>
           <h2 className="font-semibold">Ship to</h2>
@@ -131,6 +135,7 @@ function PackingDetails({ order, refresh }) {
           {next === "Shipped" && (
             <>
               <label>Courier<input className="block border p-2" required maxLength={120} value={courier} onChange={e => setCourier(e.target.value)} /></label>
+              <label>Tracking link (optional)<input type="url" placeholder="https://" className="block border p-2" maxLength={1024} value={trackingUrl} onChange={e => setTrackingUrl(e.target.value)} /></label>
               <label>Tracking number<input className="block border p-2" required maxLength={120} value={trackingNumber} onChange={e => setTrackingNumber(e.target.value)} /></label>
             </>
           )}
@@ -140,7 +145,7 @@ function PackingDetails({ order, refresh }) {
         </form>
       )}
       <div className="mt-4 flex flex-wrap items-center gap-3">
-        {order.paymentMethod === "RazorpayTest" && (
+        {["RazorpayTest", "Razorpay"].includes(order.paymentMethod) && (
           <button type="button" disabled={busy} onClick={reconcilePayment} className="rounded border px-3 py-1.5 text-sm hover:bg-gray-50 disabled:opacity-50">
             Reconcile Razorpay
           </button>
@@ -192,6 +197,7 @@ export default function AdminOrdersPage() {
     const matchesQuery = [o.orderReference, o._id, o.user?.name, o.paymentResult?.razorpayPaymentId, o.paymentResult?.razorpayOrderId]
       .some((v) => v?.toLowerCase().includes(query.trim().toLowerCase()));
     if (!matchesQuery) return false;
+    if (paymentFilter === "unread") return o.adminUnread;
     if (paymentFilter === "paid") return o.isPaid && !o.paymentResult?.refundStatus;
     if (paymentFilter === "pending") return !o.isPaid && o.paymentResult?.status !== "failed" && o.fulfillmentStatus !== "Cancelled";
     if (paymentFilter === "failed") return !o.isPaid && o.paymentResult?.status === "failed";
@@ -201,7 +207,10 @@ export default function AdminOrdersPage() {
 
   return (
     <div className="space-y-3">
-      <h1 className="text-2xl font-bold">Orders</h1>
+      <div className="flex items-center justify-between">
+        <h1 className="text-2xl font-bold">Orders</h1>
+        <button type="button" disabled={loading} className="underline" onClick={() => dispatch(fetchAdminOrders())}>Refresh orders</button>
+      </div>
       <div className="flex flex-col sm:flex-row gap-3">
         <label className="block flex-1">
           Find an order
@@ -220,6 +229,7 @@ export default function AdminOrdersPage() {
             onChange={e => setPaymentFilter(e.target.value)}
           >
             <option value="all">All</option>
+            <option value="unread">New payments</option>
             <option value="paid">Paid</option>
             <option value="pending">Pending</option>
             <option value="failed">Failed</option>

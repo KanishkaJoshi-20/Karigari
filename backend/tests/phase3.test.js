@@ -24,15 +24,20 @@ const {
 const { confirmCapture } = await import("../controllers/paymentController.js");
 
 test("standalone production server without frontend/dist serves /health, /ready, / and JSON 404 instead of 500", async () => {
-  const prevEnv = process.env.NODE_ENV;
-  const prevVercel = process.env.VERCEL;
+  const previous = { ...process.env };
   const origExistsSync = fs.existsSync;
   const origConnect = mongoose.connect;
 
-  process.env.NODE_ENV = "production";
+  Object.assign(process.env, {
+    NODE_ENV: "production", APP_ENV: "staging", MONGO_URI: "mongodb://example.invalid/karigari_staging",
+    FRONTEND_URL: "https://karigari-staging.onrender.com", JWT_SECRET: randomUUID(), SESSION_SECRET: randomUUID(),
+    RENDER_GIT_COMMIT: "a".repeat(40), PAYMENTS_MODE: "disabled", ENABLE_LIVE_PAYMENTS: "false", ORDER_EMAIL_MODE: "sink",
+    RAZORPAY_KEY_ID: "", GOOGLE_CLIENT_ID: "", GOOGLE_CLIENT_SECRET: "", CLOUDINARY_API_SECRET: "", CLOUDINARY_API_KEY: ""
+  });
   process.env.VERCEL = "1";
   fs.existsSync = () => false;
-  mongoose.connect = async () => mongoose;
+  mongoose.connect = async () => ({connection:{db:{databaseName:"karigari_staging",
+    admin:()=>({command:async()=>({isWritablePrimary:true,setName:"fixture"})})}}});
 
   let server;
   try {
@@ -55,7 +60,7 @@ test("standalone production server without frontend/dist serves /health, /ready,
           const chunks = [];
           response.on("data", chunk => chunks.push(chunk));
           response.on("error", reject);
-          response.on("end", () => resolve(new Response(Buffer.concat(chunks), { status: response.statusCode })));
+          response.on("end", () => resolve(new Response(Buffer.concat(chunks), { status: response.statusCode, headers: response.headers })));
         });
         request.on("error", reject);
         request.setTimeout(5000, () => request.destroy(new Error("Local HTTP test timed out")));
@@ -66,6 +71,8 @@ test("standalone production server without frontend/dist serves /health, /ready,
     assert.equal(healthRes.status, 200);
     const healthBody = await healthRes.json();
     assert.equal(healthBody.status, "ok");
+    assert.equal(healthBody.revision, "a".repeat(40));
+    assert.equal(healthRes.headers.get("cache-control"), "no-store");
 
     const readyRes = await get("/ready");
     assert.equal(readyRes.status, 503);
@@ -79,9 +86,8 @@ test("standalone production server without frontend/dist serves /health, /ready,
     const missingBody = await missingRes.json();
     assert.match(missingBody.message, /Not Found/i);
   } finally {
-    process.env.NODE_ENV = prevEnv;
-    if (prevVercel === undefined) delete process.env.VERCEL;
-    else process.env.VERCEL = prevVercel;
+    for (const k of Object.keys(process.env)) if (!(k in previous)) delete process.env[k];
+    Object.assign(process.env, previous);
     fs.existsSync = origExistsSync;
     mongoose.connect = origConnect;
     if (server) {

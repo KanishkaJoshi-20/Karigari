@@ -170,6 +170,7 @@ const adminSlice = createSlice({
         state.error = action.payload;
       })
       .addCase(fetchAdminOrders.pending, (state) => {
+          state.error = null;
         state.loading = true;
       })
       .addCase(fetchAdminOrders.fulfilled, (state, action) => {
