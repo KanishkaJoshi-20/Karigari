@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="400" height="500" viewBox="0 0 400 500" role="img" aria-label="Karigari product image placeholder">
+  <rect width="400" height="500" fill="#FBF9F6"/>
+  <rect x="20" y="20" width="360" height="460" rx="16" fill="#F3ECE4" stroke="#E2D5C8" stroke-width="2"/>
+  <circle cx="200" cy="215" r="56" fill="#B25A38" fill-opacity="0.12"/>
+  <path d="M174 222c0-15 12-27 26-27s26 12 26 27c0 14-12 25-26 25s-26-11-26-25Zm8-4c11-11 25-11 36 0m-36 8c11 11 25 11 36 0" fill="none" stroke="#B25A38" stroke-width="3" stroke-linecap="round"/>
+  <text x="200" y="310" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="22" font-weight="700" fill="#2A2420">KARIGARI</text>
+  <text x="200" y="338" text-anchor="middle" font-family="system-ui, -apple-system, sans-serif" font-size="13" fill="#6B5E54">Handcrafted Crochet</text>
+</svg>

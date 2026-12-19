@@ -12,13 +12,13 @@ class ErrorBoundary extends React.Component {
     };
   }
 
-  static getDerivedStateFromError(error) {
+  static getDerivedStateFromError() {
     return { hasError: true };
   }
 
   componentDidCatch(error, errorInfo) {
     // Log to console in development
-    if (process.env.NODE_ENV === 'development') {
+    if (import.meta.env.DEV) {
       console.error('Error caught by boundary:', error, errorInfo);
     }
 
@@ -29,28 +29,7 @@ class ErrorBoundary extends React.Component {
       errorCount: prevState.errorCount + 1,
     }));
 
-    // Send to error tracking service in production
-    if (process.env.NODE_ENV === 'production' && process.env.VITE_ERROR_TRACKING_URL) {
-      this.reportErrorToService(error, errorInfo);
-    }
   }
-
-  reportErrorToService = (error, errorInfo) => {
-    try {
-      // Example: Send to Sentry, LogRocket, etc.
-      // fetch(process.env.VITE_ERROR_TRACKING_URL, {
-      //   method: 'POST',
-      //   headers: { 'Content-Type': 'application/json' },
-      //   body: JSON.stringify({
-      //     message: error.toString(),
-      //     stack: errorInfo.componentStack,
-      //     timestamp: new Date().toISOString(),
-      //   }),
-      // });
-    } catch (err) {
-      console.error('Failed to report error:', err);
-    }
-  };
 
   handleReset = () => {
     this.setState({
@@ -81,7 +60,7 @@ class ErrorBoundary extends React.Component {
             </p>
 
             {/* Error Details (Development Only) */}
-            {process.env.NODE_ENV === 'development' && this.state.error && (
+            {import.meta.env.DEV && this.state.error && (
               <div className="bg-red-50 border border-red-200 rounded-lg p-4 mb-6 max-h-40 overflow-y-auto">
                 <p className="text-sm font-mono text-red-700 break-words">
                   <strong>Error:</strong> {this.state.error.toString()}

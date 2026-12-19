@@ -1,9 +1,17 @@
+import { apiOrigin } from "../api/apiOrigin";
 import axiosInstance from "../api/axiosConfig";
 
 export const googleAuthService = {
   // Initiate Google login
   initiateGoogleLogin: () => {
-    window.location.href = `${process.env.REACT_APP_API_URL || "http://localhost:5000"}/api/auth/google`;
+    const apiUrl = apiOrigin;
+    window.location.href = `${apiUrl}/api/auth/google`;
+  },
+
+  // Exchange single-use OAuth code for JWT and user info via POST body
+  exchangeGoogleCode: async (code) => {
+    const response = await axiosInstance.post("/auth/google/exchange", { code });
+    return response.data;
   },
 
   // Handle OAuth callback and set token
@@ -25,7 +33,7 @@ export const googleAuthService = {
         },
       });
       return response.data;
-    } catch (error) {
+    } catch {
       localStorage.removeItem("userToken");
       localStorage.removeItem("userInfo");
       return null;

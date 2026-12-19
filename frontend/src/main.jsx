@@ -5,6 +5,9 @@ import store from './redux/store'
 import './index.css'
 import App from './App.jsx'
 
+import { recoverPhoto } from "./utils/productPhoto.js";
+
+document.addEventListener("error", recoverPhoto, true);
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <Provider store={store}>

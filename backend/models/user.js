@@ -20,6 +20,9 @@ const userSchema = new mongoose.Schema(
       default: null, // Allow null for OAuth users
       minlength: [6, "Password must be at least 6 characters"],
     },
+    resetHash: { type: String, select: false },
+    resetExpiry: { type: Date, select: false },
+    tokenVersion: { type: Number, default: 0 },
     // OAuth fields
     googleId: {
       type: String,
@@ -34,6 +37,16 @@ const userSchema = new mongoose.Schema(
     profilePicture: {
       type: String,
       default: null,
+    },
+    oauthCodeHash: {
+      type: String,
+      default: null,
+      select: false,
+    },
+    oauthCodeExpiresAt: {
+      type: Date,
+      default: null,
+      select: false,
     },
     isAdmin: {
       type: Boolean,
@@ -87,6 +100,7 @@ userSchema.pre("save", async function hashPassword() {
 userSchema.methods.matchPassword = async function matchPassword(
   enteredPassword
 ) {
+  if (!this.password) return false;
   return bcrypt.compare(enteredPassword, this.password);
 };
 

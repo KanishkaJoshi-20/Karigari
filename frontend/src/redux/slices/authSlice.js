@@ -1,3 +1,5 @@
+import { readStored } from "../../utils/readStored";
+import { purgeLegacySharedStorage } from "../../utils/userScopedStorage";
 import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
 import axiosInstance from "../../api/axiosConfig";
 
@@ -105,9 +107,8 @@ export const updateUserProfile = createAsyncThunk(
   }
 );
 
-const userInfoFromStorage = localStorage.getItem("userInfo")
-  ? JSON.parse(localStorage.getItem("userInfo"))
-  : null;
+const storedAccount = readStored("userInfo", null);
+const userInfoFromStorage = storedAccount?.user || storedAccount;
 
 const initialState = {
   user: userInfoFromStorage,
@@ -122,7 +123,9 @@ const authSlice = createSlice({
     logout: (state) => {
       localStorage.removeItem("userInfo");
       localStorage.removeItem("userToken");
+      purgeLegacySharedStorage();
       state.user = null;
+      state.loading = false;
       state.error = null;
     },
     clearAuthError: (state) => {
@@ -190,6 +193,14 @@ const authSlice = createSlice({
     builder.addCase(getUserProfile.rejected, (state, action) => {
       state.loading = false;
       state.error = action.payload;
+      if (
+        typeof action.payload === "string" &&
+        (action.payload.includes("Not authorized") || action.payload.includes("token failed"))
+      ) {
+        state.user = null;
+        localStorage.removeItem("userInfo");
+        localStorage.removeItem("userToken");
+      }
     });
 
     // Update Profile

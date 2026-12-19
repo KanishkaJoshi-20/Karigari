@@ -1,6 +1,7 @@
 import { Trash } from 'lucide-react';
 import { useSelector, useDispatch } from 'react-redux';
-import { removeFromCart, addToCart } from '../../redux/slices/cartSlice';
+import { toast } from 'sonner';
+import { removeFromCart, updateCartItemQuantity } from '../../redux/slices/cartSlice';
 import { getImageUrl } from '../../utils/getImageUrl';
 
 const CartContents = () => {
@@ -11,9 +12,13 @@ const CartContents = () => {
         dispatch(removeFromCart(id));
     };
 
-    const updateQuantity = (product, newQty) => {
-        if (newQty < 1) return;
-        dispatch(addToCart({ ...product, qty: newQty }));
+    const updateQuantity = async (product, newQty) => {
+        if (newQty < 1 || newQty > product.countInStock) return;
+        try {
+            await dispatch(updateCartItemQuantity({ ...product, qty: newQty })).unwrap();
+        } catch (err) {
+            toast.error(typeof err === "string" ? err : "Could not update quantity");
+        }
     };
 
     return (
@@ -39,15 +44,21 @@ const CartContents = () => {
                                 </p>
                                 <div className="flex items-center mt-2">
                                     <button
+                                        type="button"
+                                        aria-label={`Decrease quantity of ${product.name}`}
+                                        disabled={(product.qty || 1) <= 1}
                                         onClick={() => updateQuantity(product, (product.qty || 1) - 1)}
-                                        className="border rounded px-2 py-1 text-xl font-medium"
+                                        className="border rounded px-2 py-1 text-xl font-medium disabled:opacity-40 disabled:cursor-not-allowed"
                                     >
                                         -
                                     </button>
                                     <span className="mx-4">{product.qty || 1}</span>
                                     <button
+                                        type="button"
+                                        aria-label={`Increase quantity of ${product.name}`}
+                                        disabled={(product.qty || 1) >= (product.countInStock ?? 0)}
                                         onClick={() => updateQuantity(product, (product.qty || 1) + 1)}
-                                        className="border rounded px-2 py-1 text-xl font-medium"
+                                        className="border rounded px-2 py-1 text-xl font-medium disabled:opacity-40 disabled:cursor-not-allowed"
                                     >
                                         +
                                     </button>
@@ -56,7 +67,11 @@ const CartContents = () => {
                         </div>
                         <div className="text-right">
                             <p className="font-medium">₹{(product.price * (product.qty || 1)).toLocaleString()}</p>
-                            <button onClick={() => handleRemove(product.product)}>
+                            <button
+                                type="button"
+                                aria-label={`Remove ${product.name} from cart`}
+                                onClick={() => handleRemove(product.product)}
+                            >
                                 <Trash className="h-5 w-5 mt-2 text-red-600 hover:text-red-800" />
                             </button>
                         </div>

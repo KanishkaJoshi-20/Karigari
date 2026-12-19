@@ -1,12 +1,13 @@
 import React, { useEffect, useMemo, useState, useCallback } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
-import { motion, AnimatePresence } from 'framer-motion'
+import { motion as Motion, AnimatePresence } from 'framer-motion'
 import { Link } from 'react-router-dom'
 import { toast } from 'sonner'
 import { fetchProducts } from '../redux/slices/productSlice'
 import { addToCart } from '../redux/slices/cartSlice'
 import { toggleWishlist } from '../redux/slices/wishlistSlice'
 import { getImageUrl } from '../utils/getImageUrl'
+import { readGiftNote, writeGiftNote } from '../utils/userScopedStorage'
 
 /* ─── Data ─────────────────────────────────────────────────────────────── */
 
@@ -148,7 +149,7 @@ function ProductCard({ product, wishlistItems, onAddToCart, onToggleWishlist }) 
   const isWishlisted = wishlistItems?.some((i) => i._id === product._id)
 
   return (
-    <motion.div
+    <Motion.div
       variants={{ hidden: { opacity: 0, y: 20 }, visible: { opacity: 1, y: 0 } }}
       whileHover={{ y: -4 }}
       transition={{ duration: 0.2 }}
@@ -164,11 +165,12 @@ function ProductCard({ product, wishlistItems, onAddToCart, onToggleWishlist }) 
         />
         {/* Wishlist button */}
         <button
+          type="button"
           onClick={(e) => { e.preventDefault(); onToggleWishlist(product) }}
           className="absolute top-3 right-3 p-2 bg-white/80 backdrop-blur-sm rounded-full shadow hover:scale-110 transition-transform z-10"
-          aria-label="Toggle wishlist"
+          aria-label={isWishlisted ? `Remove ${product.name} from wishlist` : `Add ${product.name} to wishlist`}
         >
-          <span className={`material-symbols-outlined text-[18px] ${isWishlisted ? 'fill-1 text-primary' : 'text-slate-400'}`}>
+          <span aria-hidden="true" className={`material-symbols-outlined text-[18px] ${isWishlisted ? 'fill-1 text-primary' : 'text-slate-400'}`}>
             favorite
           </span>
         </button>
@@ -192,23 +194,24 @@ function ProductCard({ product, wishlistItems, onAddToCart, onToggleWishlist }) 
         <div className="flex items-center justify-between mt-auto pt-3 border-t border-slate-100">
           <span className="font-bold text-primary">₹{product.price}</span>
           <button
+            type="button"
+            disabled={!product.countInStock}
             onClick={() => onAddToCart(product)}
-            className="bg-slate-900 text-white text-xs px-3 py-1.5 rounded-lg hover:bg-primary transition-colors font-medium"
+            className="bg-slate-900 text-white text-xs px-3 py-1.5 rounded-lg hover:bg-primary transition-colors font-medium disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            Add to Cart
+            {product.countInStock > 0 ? "Add to Cart" : "Out of stock"}
           </button>
         </div>
       </div>
-    </motion.div>
+    </Motion.div>
   )
 }
 
 /* ─── Main Component ────────────────────────────────────────────────────── */
 
-const GIFT_NOTE_KEY = 'karigari_gift_note'
-
 const GiftBuilder = () => {
   const dispatch = useDispatch()
+  const { user } = useSelector((state) => state.auth)
   const { products, loading } = useSelector((state) => state.products)
   const { wishlistItems } = useSelector((state) => state.wishlist)
 
@@ -216,37 +219,47 @@ const GiftBuilder = () => {
   const [recipient, setRecipient] = useState('friend')
   const [style,     setStyle]     = useState('cozy')
   const [budget,    setBudget]    = useState(Infinity)
-  const [giftNote,  setGiftNote]  = useState(() => localStorage.getItem(GIFT_NOTE_KEY) || '')
-  const [noteSaved, setNoteSaved] = useState(false)
+  const activeOwner = user?._id || 'guest'
+  const [giftNoteState, setGiftNoteState] = useState(() => ({
+    owner: activeOwner,
+    text: readGiftNote(user?._id),
+    saved: false,
+  }))
+  const giftNote = giftNoteState.owner === activeOwner ? giftNoteState.text : readGiftNote(user?._id)
+  const noteSaved = giftNoteState.owner === activeOwner ? giftNoteState.saved : false
 
   useEffect(() => { dispatch(fetchProducts({ limit: 100 })) }, [dispatch])
 
   // Persist gift note
   const handleNoteChange = (e) => {
-    setGiftNote(e.target.value)
-    setNoteSaved(false)
+    setGiftNoteState({ owner: activeOwner, text: e.target.value, saved: false })
   }
 
   const handleSaveNote = () => {
-    localStorage.setItem(GIFT_NOTE_KEY, giftNote)
-    setNoteSaved(true)
+    writeGiftNote(user?._id, giftNote)
+    setGiftNoteState({ owner: activeOwner, text: giftNote, saved: true })
     toast.success('Gift note saved!', { duration: 1500 })
   }
 
-  const handleAddToCart = useCallback((product) => {
-    dispatch(addToCart({
-      product: product._id,
-      name: product.name,
-      image: getImageUrl(product.image || product.images?.[0]?.url),
-      price: product.price,
-      qty: 1,
-      countInStock: product.countInStock || 10,
-    }))
-    toast.success('Added to cart!', { duration: 1000 })
+  const handleAddToCart = useCallback(async (product) => {
+    if (!product.countInStock) return toast.error("This product is out of stock");
+    try {
+      await dispatch(addToCart({
+        product: product._id,
+        name: product.name,
+        image: getImageUrl(product.image || product.images?.[0]?.url),
+        price: product.price,
+        qty: 1,
+        countInStock: product.countInStock ?? 0,
+      })).unwrap()
+      toast.success('Added to cart!', { duration: 1000 })
+    } catch (err) {
+      toast.error(typeof err === "string" ? err : "Could not add to cart")
+    }
   }, [dispatch])
 
   const handleToggleWishlist = useCallback((product) => {
-    dispatch(toggleWishlist(product))
+    dispatch(toggleWishlist(product)).unwrap().catch((msg) => toast.error(msg))
   }, [dispatch])
 
   const recommendedProducts = useMemo(() => {
@@ -332,7 +345,7 @@ const GiftBuilder = () => {
             <textarea
               className="w-full border-2 border-slate-200 focus:border-primary focus:outline-none rounded-xl px-4 py-3 min-h-[100px] text-sm text-slate-700 transition-colors resize-none"
               placeholder="Write a heartfelt message for your gift recipient…"
-              value={giftNote}
+              value={giftNote} maxLength={500}
               onChange={handleNoteChange}
             />
             <div className="flex items-center justify-between mt-2">
@@ -353,7 +366,7 @@ const GiftBuilder = () => {
 
         {/* Live Summary */}
         <AnimatePresence>
-          <motion.div
+          <Motion.div
             layout
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
@@ -373,7 +386,7 @@ const GiftBuilder = () => {
 
             {/* Tip */}
             <span className="ml-auto text-xs text-slate-500 italic hidden lg:inline">{tip}</span>
-          </motion.div>
+          </Motion.div>
         </AnimatePresence>
 
         {/* Recommendations */}
@@ -413,7 +426,7 @@ const GiftBuilder = () => {
               </button>
             </div>
           ) : (
-            <motion.div
+            <Motion.div
               initial="hidden"
               animate="visible"
               variants={{ hidden: {}, visible: { transition: { staggerChildren: 0.07 } } }}
@@ -428,7 +441,7 @@ const GiftBuilder = () => {
                   onToggleWishlist={handleToggleWishlist}
                 />
               ))}
-            </motion.div>
+            </Motion.div>
           )}
         </div>
 

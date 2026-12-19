@@ -1,16 +1,26 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom';
 import { FiChevronLeft, FiChevronRight } from 'react-icons/fi';
 import { getImageUrl } from '../../utils/getImageUrl';
+
+const SCROLL_TOLERANCE_PX = 4;
 
 function NewArrivals({ products = [], loading = false }) {
     const scrollRef = useRef(null);
     const [isDragging, setIsDragging] = useState(false);
     const [startX, setStartX] = useState(0);
-    const [scrollLeft, setScrollLeft] = useState(false);
+    const [scrollLeft, setScrollLeft] = useState(0);
     const [canScrollLeft, setCanScrollLeft] = useState(false);
     const [canScrollRight, setCanScrollRight] = useState(true);
 
+    const handleScroll = useCallback(() => {
+        const scrollContainer = scrollRef.current;
+        if (!scrollContainer) return;
+        const leftScroll = scrollContainer.scrollLeft;
+        const maxScrollLeft = scrollContainer.scrollWidth - scrollContainer.clientWidth;
+        setCanScrollLeft(leftScroll > SCROLL_TOLERANCE_PX);
+        setCanScrollRight(maxScrollLeft - leftScroll > SCROLL_TOLERANCE_PX);
+    }, []);
 
     // Mouse Down Event
     const handleMouseDown = (e) => {
@@ -24,7 +34,7 @@ function NewArrivals({ products = [], loading = false }) {
         e.preventDefault();
         const x = e.pageX - scrollRef.current.offsetLeft;
         const walk = x - startX;
-        scrollRef.current.scrollLeft = scrollLeft - walk;  
+        scrollRef.current.scrollLeft = scrollLeft - walk;
     };
 
     const handleMouseLeave = () => {
@@ -33,50 +43,64 @@ function NewArrivals({ products = [], loading = false }) {
 
     // function to call when scroll buttons are clicked
     const scroll = (direction) => {
-        const scrollAmount = direction === 'left' ? -300 : 300;
-        scrollRef.current.scrollBy({ left: scrollAmount, behavior: 'smooth' });
-    }
-    // Handle Scroll
-    const handleScroll = () => {
         const scrollContainer = scrollRef.current;
-        if(scrollContainer){
-            const leftScroll = scrollContainer.scrollLeft;
-            const rightScroll = scrollContainer.scrollWidth > leftScroll + scrollContainer.clientWidth;
-            setCanScrollLeft(leftScroll > 0);
-            setCanScrollRight(rightScroll);
+        if (!scrollContainer) return;
+        const step = Math.max(300, Math.round(scrollContainer.clientWidth * 0.75));
+        const delta = direction === 'left' ? -step : step;
+        const maxScrollLeft = Math.max(0, scrollContainer.scrollWidth - scrollContainer.clientWidth);
+        const targetLeft = Math.min(maxScrollLeft, Math.max(0, scrollContainer.scrollLeft + delta));
+        if (typeof scrollContainer.scrollTo === 'function') {
+            scrollContainer.scrollTo({ left: targetLeft, behavior: 'smooth' });
+        } else {
+            scrollContainer.scrollLeft = targetLeft;
         }
-    }
+        setTimeout(handleScroll, 380);
+    };
 
     useEffect(() => {
         const scrollContainer = scrollRef.current;
-        if(scrollContainer){
-            scrollContainer.addEventListener('scroll', handleScroll);
-            handleScroll(); // Initial check
-            return () => {
-                scrollContainer.removeEventListener('scroll', handleScroll); // Cleanup
-            }
+        if (!scrollContainer) return;
+        scrollContainer.addEventListener('scroll', handleScroll, { passive: true });
+        scrollContainer.addEventListener('scrollend', handleScroll, { passive: true });
+        window.addEventListener('resize', handleScroll);
+        let observer;
+        if (typeof ResizeObserver === 'function') {
+            observer = new ResizeObserver(handleScroll);
+            observer.observe(scrollContainer);
         }
-    },[])
+        const frame = requestAnimationFrame(handleScroll);
+        return () => {
+            cancelAnimationFrame(frame);
+            scrollContainer.removeEventListener('scroll', handleScroll);
+            scrollContainer.removeEventListener('scrollend', handleScroll);
+            window.removeEventListener('resize', handleScroll);
+            observer?.disconnect();
+        };
+    }, [products.length, loading, handleScroll]);
 
   return (
     <section className='py-16 px-4 lg:px-0'>
         <div className='container mx-auto text-center mb-10 relative'>
             <h2 className="text-3xl font-bold mb-4 mt-4">Explore New Arrivals</h2>
-            <p className='text-lg text-gray-600 mb-8'>Discover our latest collection of handcrafted crochet items.</p>
+            <p className='text-lg text-gray-600 mb-4 md:mb-8'>Discover our latest collection of handcrafted crochet items.</p>
 
             {/* Scroll Button */}
-            <div className="absolute right-0 top-1/2 transform -translate-y-1/2 flex space-x-2">
+            <div className="flex justify-center space-x-2 md:absolute md:right-0 md:top-1/2 md:-translate-y-1/2">
                 <button 
+                type="button"
+                aria-label="Scroll new arrivals left"
                 onClick={() => scroll('left')}
                 disabled={!canScrollLeft}
                 className={`bg-white border border-gray-300 rounded-full p-2 shadow-md hover:bg-gray-100 transition ${!canScrollLeft ? 'opacity-50 cursor-not-allowed' : ''}`}>
-                    <FiChevronLeft className='text-2xl'/>
+                    <FiChevronLeft className='text-2xl' aria-hidden="true"/>
                 </button>
                 <button 
+                type="button"
+                aria-label="Scroll new arrivals right"
                 disabled={!canScrollRight}
                 onClick={() => scroll('right')}
                 className={`bg-white border border-gray-300 rounded-full p-2 shadow-md hover:bg-gray-100 transition ${!canScrollRight ? 'opacity-50 cursor-not-allowed' : ''}`}>
-                    <FiChevronRight className='text-2xl'/>
+                    <FiChevronRight className='text-2xl' aria-hidden="true"/>
                 </button>
             </div>
         </div>

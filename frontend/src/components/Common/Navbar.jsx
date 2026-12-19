@@ -1,5 +1,5 @@
 import { ShoppingBag, User, X, Menu, Heart } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useSelector } from 'react-redux'
 import SearchBar from './SearchBar'
@@ -22,11 +22,6 @@ const Navbar = () => {
   const { user } = useSelector((state) => state.auth)
   const { cartItems } = useSelector((state) => state.cart)
   const { wishlistItems } = useSelector((state) => state.wishlist)
-
-  useEffect(() => {
-    if (drawerOpen) setDrawerOpen(false)
-    if (navDrawerOpen) setNavDrawerOpen(false)
-  }, [location.pathname])
 
   const cartCount = cartItems.reduce((acc, item) => acc + (item.qty || 1), 0)
   const wishlistCount = wishlistItems?.length || 0
@@ -150,4 +145,7 @@ const Navbar = () => {
   )
 }
 
-export default Navbar
+export default function Navigation() {
+  const location = useLocation();
+  return <Navbar key={location.key} />;
+}

@@ -4,6 +4,7 @@ import { body } from "express-validator";
  * Validation rules for user registration.
  */
 export const validateRegister = [
+    body("contactNumber").optional({ values: "falsy" }).isString().isLength({ max: 30 }),
     body("name")
         .trim()
         .notEmpty()

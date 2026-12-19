@@ -1,0 +1,21 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { fileURLToPath } from "node:url";
+import { stagingApi } from "../config/targets.js";
+const build = fileURLToPath(new URL("../../frontend/dist/", import.meta.url));
+const read = file => fs.readFileSync(build + file,"utf8");
+const files = fs.readdirSync(build,{recursive:true}).map(file=>file.replaceAll("\\","/"));
+const index = read("index.html");
+if (process.env.GITHUB_SHA) assert.ok(index.includes('name="karigari-revision" content="' + process.env.GITHUB_SHA + '"'));
+assert.match(index,/name="robots" content="noindex,nofollow"/);
+assert.match(read("robots.txt"),/Disallow: \/\s*$/);
+assert.ok(!files.some(f=>/\.map$|(^|\/)\.env|sitemap\.xml$/.test(f)));
+assert.ok(files.includes("productImg/placeholder.svg"));
+assert.ok(files.some(f=>/^assets\/Hero-image-.*\.jpeg$/.test(f)));
+for (const [,file] of index.matchAll(/(?:src|href)="\/(assets\/[^"]+)"/g)) assert.ok(files.includes(file));
+const scripts=files.filter(f=>f.endsWith(".js"));
+const bundle=scripts.map(read).join("\n");
+assert.ok(bundle.includes(stagingApi),"Missing staging API origin");
+assert.ok(!/rzp_live_|mongodb(?:\+srv)?:\/\/|BEGIN (?:RSA )?PRIVATE KEY|https:\/\/karigari-1\.onrender\.com/.test(bundle),
+  "Review staging bundle configuration");
+console.log("PASS staging assets, API origin, index restrictions and static bundle checks",scripts.length,"scripts");

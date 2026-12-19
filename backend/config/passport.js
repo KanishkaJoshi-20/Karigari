@@ -1,35 +1,28 @@
 import passport from "passport";
 import { Strategy as GoogleStrategy } from "passport-google-oauth20";
 import User from "../models/user.js";
+import { createOAuthStateStore } from "./oauthStateStore.js";
 
 export const configurePassport = () => {
+  if (!process.env.GOOGLE_CLIENT_ID || !process.env.GOOGLE_CLIENT_SECRET) return;
   passport.use(
     new GoogleStrategy(
       {
+        store: createOAuthStateStore(),
         clientID: process.env.GOOGLE_CLIENT_ID,
         clientSecret: process.env.GOOGLE_CLIENT_SECRET,
         callbackURL: process.env.GOOGLE_CALLBACK_URL || "/api/auth/google/callback",
       },
       async (accessToken, refreshToken, profile, done) => {
         try {
-          const adminEmail = process.env.ADMIN_EMAIL?.toLowerCase();
-          // Get email - handle different email formats
-          const email = (profile.emails && profile.emails.length > 0 
-            ? profile.emails[0].value 
-            : profile._json?.email || profile.email)?.toLowerCase();
+          const emailEntry = profile.emails?.find((entry) => entry.verified === true);
+          const email = (emailEntry?.value || (profile._json?.email_verified === true ? profile._json.email : ""))?.toLowerCase();
+          if (!email || !profile.id) return done(null, false);
 
-          if (!email) {
-            return done(
-              new Error("Email not provided by Google. Please ensure email is public in your Google Account settings."), 
-              null
-            );
+          let user = await User.findOne({ googleId: profile.id });
+          if (!user && await User.exists({ email })) {
+            return done(new Error("Please use the sign-in method already linked to this account."));
           }
-
-          // Find or create user
-          let user = await User.findOne({
-            $or: [{ email }, { googleId: profile.id }],
-          });
-
           if (!user) {
             const picture =
               profile.photos && profile.photos.length > 0
@@ -43,18 +36,8 @@ export const configurePassport = () => {
               oauthProvider: "google",
               profilePicture: picture,
               password: null,
-              isAdmin: email === adminEmail,
+              isAdmin: false,
             });
-          } else {
-            // Update GoogleId if user previously registered with email
-            if (!user.googleId) {
-              user.googleId = profile.id;
-              user.oauthProvider = "google";
-              if (profile.photos && profile.photos.length > 0) {
-                user.profilePicture = profile.photos[0].value;
-              }
-              await user.save();
-            }
           }
 
           return done(null, user);
@@ -64,19 +47,4 @@ export const configurePassport = () => {
       }
     )
   );
-
-  // Serialize user (store in session)
-  passport.serializeUser((user, done) => {
-    done(null, user.id);
-  });
-
-  // Deserialize user (retrieve from session)
-  passport.deserializeUser(async (id, done) => {
-    try {
-      const user = await User.findById(id).select("-password");
-      done(null, user);
-    } catch (error) {
-      done(error, null);
-    }
-  });
 };

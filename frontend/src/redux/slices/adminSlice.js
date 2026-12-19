@@ -1,3 +1,4 @@
+import { isAccountChange } from "../sessionGuard";
 import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
 import axiosInstance from "../../api/axiosConfig";
 
@@ -7,9 +8,16 @@ export const fetchAdminProducts = createAsyncThunk(
   "admin/fetchProducts",
   async (_, { rejectWithValue }) => {
     try {
-      // Pass a high limit for admin so we get all products
-      const { data } = await axiosInstance.get("/products?limit=1000");
-      return data.products || data;
+      const products = [];
+      let page = 1;
+      let totalPages;
+      do {
+        const { data } = await axiosInstance.get("/products", { params: { limit: 50, page } });
+        products.push(...data.products);
+        totalPages = data.totalPages;
+        page += 1;
+      } while (page <= totalPages);
+      return products;
     } catch (err) {
       return rejectWithValue(getErrorMessage(err));
     }
@@ -60,7 +68,7 @@ export const uploadProductImage = createAsyncThunk(
   async (formData, { rejectWithValue }) => {
     try {
       const { data } = await axiosInstance.post("/upload", formData, {
-        headers: { "Content-Type": "multipart/form-data" },
+        headers: { "Content-Type": undefined },
       });
       return data.image;
     } catch (err) {
@@ -162,6 +170,7 @@ const adminSlice = createSlice({
         state.error = action.payload;
       })
       .addCase(fetchAdminOrders.pending, (state) => {
+          state.error = null;
         state.loading = true;
       })
       .addCase(fetchAdminOrders.fulfilled, (state, action) => {
@@ -191,4 +200,6 @@ const adminSlice = createSlice({
 });
 
 export const { clearAdminError } = adminSlice.actions;
-export default adminSlice.reducer;
+export default function reduceSession(state, action) {
+  return adminSlice.reducer(isAccountChange(action) ? undefined : state, action);
+}

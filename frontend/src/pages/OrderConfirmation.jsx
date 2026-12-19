@@ -1,11 +1,25 @@
+import { useEffect, useState } from "react";
+import axiosInstance from "../api/axiosConfig";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { CheckCircle, Package, ArrowRight, Mail, Sparkles } from "lucide-react";
+import { CheckCircle, Package, ArrowRight, Sparkles } from "lucide-react";
 
 const OrderConfirmation = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
-  const orderId = searchParams.get("orderId") || "12345";
+  const orderId = searchParams.get("orderId");
+  const [order, setOrder] = useState(null);
+  const [failedId, setFailedId] = useState(null);
+  useEffect(() => {
+    if (!orderId) return;
+    const controller = new AbortController();
+    axiosInstance.get("/orders/" + encodeURIComponent(orderId), { signal: controller.signal })
+      .then(({ data }) => { if (!controller.signal.aborted) setOrder(data); })
+      .catch(() => { if (!controller.signal.aborted) setFailedId(orderId); });
+    return () => controller.abort();
+  }, [orderId]);
+  if (!orderId || failedId === orderId) return <div className="p-8 text-center">Order unavailable. <button onClick={() => navigate("/my-orders")} className="underline">Open my orders</button></div>;
+  if (order?._id !== orderId) return <p className="p-8 text-center">Checking your order...</p>;
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-orange-50 via-rose-50 to-pink-50 p-4">
@@ -30,36 +44,34 @@ const OrderConfirmation = () => {
             <div className="flex items-center justify-center gap-2 mb-2">
               <Sparkles className="w-5 h-5 text-orange-500" />
               <h2 className="text-4xl font-bold bg-gradient-to-r from-orange-600 via-rose-600 to-pink-600 bg-clip-text text-transparent">
-                Order Confirmed!
+                {order.fulfillmentStatus === "Cancelled" ? "Order Cancelled" : order.isPaid ? "Order Confirmed" : "Payment Pending"}
               </h2>
               <Sparkles className="w-5 h-5 text-pink-500" />
             </div>
             <p className="text-gray-600 text-base">
-              Thank you! Your order is on its way
+              {order.fulfillmentStatus === "Cancelled"
+                ? (order.isPaid ? "This order will not ship. Check Order Details for refund updates." : "This order is closed. No payment is required.")
+                : order.isPaid
+                ? "Payment verified. Ready-made items dispatch in 2–3 business days; customized items in 5–10 business days."
+                : "Complete or verify your Razorpay payment from Order Details."}
             </p>
           </div>
 
           {/* Order ID Card */}
-          <div className="bg-gradient-to-br from-orange-50 to-pink-50 rounded-2xl p-5 mb-5 border-2 border-orange-200/50 shadow-sm">
-            <div className="flex items-center justify-between mb-2">
+          <div className="bg-gradient-to-br from-orange-50 to-pink-50 rounded-2xl p-5 mb-5 border-2 border-orange-200/50 shadow-sm space-y-2">
+            <div className="flex items-center justify-between mb-1">
               <span className="text-sm font-semibold text-gray-600 uppercase tracking-wide">Order ID</span>
               <Package className="w-5 h-5 text-orange-500" />
             </div>
             <p className="font-bold text-3xl bg-gradient-to-r from-orange-600 to-pink-600 bg-clip-text text-transparent tracking-wide">
-              #{orderId}
+              {order.orderReference || orderId}
             </p>
-          </div>
-
-          {/* Email Confirmation */}
-          <div className="bg-gradient-to-r from-blue-50 to-cyan-50 border-l-4 border-blue-400 rounded-xl p-4 mb-6 shadow-sm">
-            <div className="flex items-start gap-3">
-              <Mail className="w-5 h-5 text-blue-500 mt-0.5 flex-shrink-0" />
-              <div className="text-sm">
-                <p className="font-semibold text-blue-900 mb-1">Confirmation Sent</p>
-                <p className="text-blue-700 leading-relaxed">
-                  Check your email for order details and tracking information
-                </p>
-              </div>
+            <div className="text-sm text-gray-700 pt-2 border-t border-orange-200/50 space-y-1">
+              <p><span className="font-semibold">Payment Status:</span> {order.paymentResult?.refundStatus || (order.isPaid ? "Paid" : order.fulfillmentStatus === "Cancelled" ? "Cancelled" : order.paymentResult?.status === "failed" ? "Failed" : "Pending")}</p>
+              <p><span className="font-semibold">Total Paid / Payable:</span> ₹{order.totalPrice}</p>
+              {order.paymentResult?.razorpayPaymentId && (
+                <p className="break-all"><span className="font-semibold">Transaction ID:</span> {order.paymentResult.razorpayPaymentId}</p>
+              )}
             </div>
           </div>
 
@@ -84,7 +96,7 @@ const OrderConfirmation = () => {
           {/* Footer */}
           <p className="text-center text-sm text-gray-500 mt-6">
             Need help?{" "}
-            <button className="text-rose-600 hover:text-rose-700 font-semibold underline underline-offset-2">
+            <button onClick={() => navigate("/contact")} className="text-rose-600 hover:text-rose-700 font-semibold underline underline-offset-2">
               Contact Support
             </button>
           </p>

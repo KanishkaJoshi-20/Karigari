@@ -1,3 +1,4 @@
+import { validImageUrl } from "../utils/imageUrl.js";
 import { body, param } from "express-validator";
 
 /**
@@ -22,8 +23,8 @@ export const validateCreateProduct = [
     body("price")
         .notEmpty()
         .withMessage("Price is required")
-        .isFloat({ min: 0 })
-        .withMessage("Price must be a number ≥ 0")
+        .isFloat({ gt: 0 }).bail().isDecimal({ decimal_digits: "0,2" })
+        .withMessage("Enter a positive price with up to two decimal places.")
         .toFloat(),
 
     body("description")
@@ -49,7 +50,7 @@ export const validateCreateProduct = [
         .withMessage("Count in stock must be a non-negative integer")
         .toInt(),
 
-    body("image").optional().trim(),
+    body("image").optional().isString().bail().trim().custom(value => !value || validImageUrl(value)).withMessage("Use a bundled product photo or secure Cloudinary image URL."),
     body("rating").optional().isFloat({ min: 0, max: 5 }).withMessage("Rating must be between 0 and 5").toFloat(),
     body("numReviews").optional().isInt({ min: 0 }).withMessage("Number of reviews must be a non-negative integer").toInt(),
 ];
@@ -67,8 +68,8 @@ export const validateUpdateProduct = [
 
     body("price")
         .optional()
-        .isFloat({ min: 0 })
-        .withMessage("Price must be a number ≥ 0")
+        .isFloat({ gt: 0 }).bail().isDecimal({ decimal_digits: "0,2" })
+        .withMessage("Enter a positive price with up to two decimal places.")
         .toFloat(),
 
     body("description")
@@ -87,7 +88,7 @@ export const validateUpdateProduct = [
         .withMessage("Count in stock must be a non-negative integer")
         .toInt(),
 
-    body("image").optional().trim(),
+    body("image").optional().isString().bail().trim().custom(value => !value || validImageUrl(value)).withMessage("Use a bundled product photo or secure Cloudinary image URL."),
     body("rating").optional().isFloat({ min: 0, max: 5 }).withMessage("Rating must be between 0 and 5").toFloat(),
     body("numReviews").optional().isInt({ min: 0 }).withMessage("Number of reviews must be a non-negative integer").toInt(),
 ];

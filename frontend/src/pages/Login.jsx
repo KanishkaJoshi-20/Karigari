@@ -3,17 +3,21 @@ import { Link, useNavigate } from "react-router-dom";
 import loginImage from "../assets/Login-image.jpeg";
 import { useDispatch, useSelector } from "react-redux";
 import { loginUser } from "../redux/slices/authSlice";
+import { mergeGuestCart } from "../redux/slices/cartSlice";
+import { readGuestCart } from "../utils/userScopedStorage";
 import GoogleLoginButton from "../components/Auth/GoogleLoginButton";
 import { toast } from "sonner";
 
 const Login = () => {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [mergeGuest, setMergeGuest] = useState(false);
 
   const dispatch = useDispatch();
   const navigate = useNavigate();
 
   const { loading, error, user } = useSelector((state) => state.auth);
+  const guestCount = readGuestCart().reduce((sum, item) => sum + (item.qty || 1), 0);
 
   useEffect(() => {
     if (user) {
@@ -21,42 +25,28 @@ const Login = () => {
     }
   }, [user, navigate]);
 
-  // Handle OAuth redirect callback
+  // Handle OAuth error query param
   useEffect(() => {
     const searchParams = new URLSearchParams(window.location.search);
-    const token = searchParams.get("token");
     const errorMsg = searchParams.get("error");
 
-    if (token) {
-      const email = searchParams.get("email");
-      const name = searchParams.get("name");
-      
-      localStorage.setItem("userToken", token);
-      localStorage.setItem(
-        "userInfo",
-        JSON.stringify({
-          email,
-          name,
-          _id: "", // Will be fetched from profile
-        })
-      );
-
-      // Clear the URL
-      window.history.replaceState({}, document.title, window.location.pathname);
-      
-      navigate("/");
-      toast.success("Logged in successfully!");
-    }
-
     if (errorMsg) {
-      toast.error(`Login failed: ${errorMsg}`);
+      toast.error("Google sign-in failed. Try again or use your original sign-in method.");
       window.history.replaceState({}, document.title, window.location.pathname);
     }
-  }, [navigate]);
+  }, []);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    dispatch(loginUser({ email, password }));
+    try {
+      await dispatch(loginUser({ email, password })).unwrap();
+      if (mergeGuest && guestCount > 0) {
+        await dispatch(mergeGuestCart()).unwrap();
+        toast.success("Guest cart items merged into your account.");
+      }
+    } catch {
+      // Error state is handled in authSlice
+    }
   };
 
   return (
@@ -107,14 +97,19 @@ const Login = () => {
             {loading ? "Signing in..." : "Sign In"}
           </button>
 
-          {/* Divider */}
-          <div className="flex items-center gap-3 mb-4">
-            <div className="flex-1 border-t border-gray-300"></div>
-            <span className="text-gray-500 text-sm">Or</span>
-            <div className="flex-1 border-t border-gray-300"></div>
-          </div>
+          {guestCount > 0 && (
+            <label className="mb-4 flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={mergeGuest}
+                onChange={(e) => setMergeGuest(e.target.checked)}
+                className="accent-pink-600"
+              />
+              <span>Merge my {guestCount} guest cart item{guestCount > 1 ? "s" : ""} into this account</span>
+            </label>
+          )}
 
-          {/* Google Login Button */}
+          <Link className="block py-2 text-sm underline" to="/recover">Forgot password?</Link>
           <GoogleLoginButton isLoading={loading} />
 
           <p className="text-center mt-4 text-gray-600">

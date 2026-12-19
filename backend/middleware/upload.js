@@ -1,30 +1,19 @@
 import multer from "multer";
-import { CloudinaryStorage } from "multer-storage-cloudinary";
-import cloudinary from "../config/cloudinary.js";
 
-// Configure Cloudinary storage
-const storage = new CloudinaryStorage({
-  cloudinary: cloudinary,
-  params: {
-    folder: "karigari-products", // Store images inside this folder in Cloudinary
-    allowed_formats: ["jpg", "jpeg", "png", "webp", "gif"],
-    transformation: [{ width: 1000, height: 1000, crop: "limit" }], // Optional: resize large images
-  },
+const imageTypes = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
+export function hasImageSignature({ buffer, mimetype }) {
+  if (!buffer || buffer.length < 12) return false;
+  switch (mimetype) {
+    case "image/png": return buffer.subarray(0, 8).toString("hex") === "89504e470d0a1a0a";
+    case "image/jpeg": return buffer.subarray(0, 3).toString("hex") === "ffd8ff";
+    case "image/gif": return ["GIF87a", "GIF89a"].includes(buffer.toString("ascii", 0, 6));
+    case "image/webp": return buffer.toString("ascii", 0, 4) === "RIFF" && buffer.toString("ascii", 8, 12) === "WEBP";
+    default: return false;
+  }
+}
+export default multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024, files: 1, fields: 0 },
+  fileFilter(_req, file, callback) {
+    if (!imageTypes.has(file.mimetype)) return callback(new Error("Choose a JPEG, PNG, WebP or GIF image."));
+    callback(null, true);
+  }
 });
-
-// Configure multer with standard limits
-const upload = multer({
-  storage,
-  limits: {
-    fileSize: 5 * 1024 * 1024, // 5MB limit
-  },
-  fileFilter: (req, file, cb) => {
-    if (file.mimetype.startsWith("image/")) {
-      cb(null, true);
-    } else {
-      cb(new Error("Only image files are allowed"), false);
-    }
-  },
-});
-
-export default upload;

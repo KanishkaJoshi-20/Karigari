@@ -3,7 +3,7 @@ import { FaPaintBrush, FaHeart, FaRulerCombined, FaClock } from "react-icons/fa"
 const steps = [
   { icon: FaPaintBrush, title: "Choose Your Design", desc: "Browse our gallery or share your own idea — a toy, flower, bag, or anything you can imagine." },
   { icon: FaRulerCombined, title: "Pick Size & Colors", desc: "Select the size, yarn colors, and any custom details. We'll work with you on every stitch." },
-  { icon: FaClock, title: "We Handcraft It", desc: "Our artisans crochet your item by hand. Most orders are ready within 7–14 days." },
+  { icon: FaClock, title: "We Handcraft It", desc: "Our artisans crochet your item by hand. Custom orders dispatch in 5–10 business days, depending on the design." },
   { icon: FaHeart, title: "Receive & Love It", desc: "Your one-of-a-kind piece is shipped to your doorstep, beautifully packaged." },
 ];
 
