@@ -79,19 +79,19 @@ function NewArrivals({ products = [], loading = false }) {
     }, [products.length, loading, handleScroll]);
 
   return (
-    <section className='py-16 px-4 lg:px-0'>
-        <div className='container mx-auto text-center mb-10 relative'>
-            <h2 className="text-3xl font-bold mb-4 mt-4">Explore New Arrivals</h2>
-            <p className='text-lg text-gray-600 mb-4 md:mb-8'>Discover our latest collection of handcrafted crochet items.</p>
+    <section className='py-9 sm:py-12 lg:py-16 px-3 sm:px-5 lg:px-8'>
+        <div className='container mx-auto flex items-end justify-between gap-3 mb-5 sm:mb-8'>
+            <div className="min-w-0"><h2 className="text-2xl sm:text-3xl font-semibold tracking-tight text-background-dark mb-2">Explore New Arrivals</h2>
+            <p className='text-sm sm:text-base text-stone-600'>Discover our latest collection of handcrafted crochet items.</p></div>
 
             {/* Scroll Button */}
-            <div className="flex justify-center space-x-2 md:absolute md:right-0 md:top-1/2 md:-translate-y-1/2">
+            <div className="flex shrink-0 justify-end gap-2">
                 <button 
                 type="button"
                 aria-label="Scroll new arrivals left"
                 onClick={() => scroll('left')}
                 disabled={!canScrollLeft}
-                className={`bg-white border border-gray-300 rounded-full p-2 shadow-md hover:bg-gray-100 transition ${!canScrollLeft ? 'opacity-50 cursor-not-allowed' : ''}`}>
+                className={`bg-white border border-stone-200 rounded-full size-10 sm:size-11 grid place-items-center hover:bg-stone-100 transition ${!canScrollLeft ? 'opacity-50 cursor-not-allowed' : ''}`}>
                     <FiChevronLeft className='text-2xl' aria-hidden="true"/>
                 </button>
                 <button 
@@ -99,7 +99,7 @@ function NewArrivals({ products = [], loading = false }) {
                 aria-label="Scroll new arrivals right"
                 disabled={!canScrollRight}
                 onClick={() => scroll('right')}
-                className={`bg-white border border-gray-300 rounded-full p-2 shadow-md hover:bg-gray-100 transition ${!canScrollRight ? 'opacity-50 cursor-not-allowed' : ''}`}>
+                className={`bg-white border border-stone-200 rounded-full size-10 sm:size-11 grid place-items-center hover:bg-stone-100 transition ${!canScrollRight ? 'opacity-50 cursor-not-allowed' : ''}`}>
                     <FiChevronRight className='text-2xl' aria-hidden="true"/>
                 </button>
             </div>
@@ -112,23 +112,23 @@ function NewArrivals({ products = [], loading = false }) {
         onMouseMove={handleMouseMove}
         onMouseUp={handleMouseLeave}
         onMouseLeave={handleMouseLeave}
-        className={`container mx-auto overflow-x-scroll flex space-x-6 relative ${isDragging ? 'cursor-grabbing' : 'cursor-grab' }`}>
+        className={`container mx-auto overflow-x-auto flex gap-2.5 sm:gap-4 lg:gap-5 relative pb-2 ${isDragging ? 'cursor-grabbing' : 'cursor-grab' }`}>
             {loading ? ( <p className="text-center w-full py-10">Loading Products...</p> ) : products.map((product) => (
                 <div key={product._id} 
-                className="min-w-[90%] sm:min-w-[48%] lg:min-w-[30%] relative ">
-                    <div className="bg-white rounded-lg shadow-md overflow-hidden">
-                        <div className="aspect-[4/5] overflow-hidden">
+                className="basis-[calc((100%_-_0.625rem)/2)] sm:basis-[calc((100%_-_2rem)/3)] lg:basis-[calc((100%_-_3.75rem)/4)] shrink-0 min-w-0 relative flex ">
+                    <div className="bg-white rounded-lg border border-stone-200/80 overflow-hidden w-full group">
+                        <div className="aspect-square overflow-hidden bg-stone-100">
                           <img 
                             src={getImageUrl(product.image || product.images?.[0]?.url)} 
                             alt={product.name} 
-                            draggable="false"
-                            className="w-full h-full object-cover rounded-lg hover:scale-105 transition-transform duration-300" />
+                            draggable="false" loading="lazy"
+                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
                         </div>
 
-                        <div className="absolute bottom-0 left-0 right-0 bg-opacity-75 backdrop-blur-md text-white p-4 rounded-b-lg">
+                        <div className="p-2.5 sm:p-4">
                             <Link to={`/product/${product._id}`} className='block'>
-                            <h3 className="text-lg font-semibold">{product.name}</h3>
-                            <p className="mt-1"> ₹ {product.price}</p>
+                            <h3 className="text-sm sm:text-base font-semibold leading-snug line-clamp-2 min-h-[2.7em] text-background-dark">{product.name}</h3>
+                            <p className="mt-1 text-sm sm:text-base font-semibold text-primary">₹{product.price}</p>
                             </Link>
                         </div>
                     </div>

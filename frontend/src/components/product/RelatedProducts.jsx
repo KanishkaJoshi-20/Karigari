@@ -1,5 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
+import { Heart } from 'lucide-react';
 import { useDispatch, useSelector } from 'react-redux';
 import { toast } from 'sonner';
 import { getImageUrl } from '../../utils/getImageUrl';
@@ -11,19 +12,20 @@ export default function RelatedProducts({ products }) {
     if (!products || products.length === 0) return null;
 
     return (
-        <section className="mt-16 space-y-6">
-            <h3 className="text-2xl font-bold">You may also like</h3>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <section className="mt-10 sm:mt-16 space-y-4 sm:space-y-6">
+            <h3 className="text-xl sm:text-2xl font-semibold tracking-tight text-background-dark">You may also like</h3>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 sm:gap-4">
                 {products.map((product) => {
                     const defaultPrice = product.price ?? 0;
                     return (
-                        <Link key={product._id} to={`/product/${product._id}`} className="group cursor-pointer block">
-                            <div className="aspect-[4/5] rounded-xl overflow-hidden bg-white mb-3 relative">
+                        <article key={product._id} className="group relative min-w-0 rounded-lg border border-stone-200/80 bg-white overflow-hidden">
+                            <Link to={`/product/${product._id}`} className="block aspect-square overflow-hidden bg-stone-100">
                                 <img 
                                     className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500" 
                                     alt={product.name} 
                                     src={getImageUrl(product.image || product.images?.[0]?.url)} 
                                 />
+                            </Link>
                                 <button 
                                     type="button"
                                     aria-label={wishlistItems?.some(item => item._id === product._id) ? `Remove ${product.name} from wishlist` : `Add ${product.name} to wishlist`}
@@ -31,16 +33,17 @@ export default function RelatedProducts({ products }) {
                                         e.preventDefault();
                                         dispatch(toggleWishlist(product)).unwrap().catch((msg) => toast.error(msg));
                                     }}
-                                    className="absolute top-2 right-2 p-1.5 bg-white/80 backdrop-blur-md rounded-full shadow-sm hover:scale-110 transition-transform z-10"
+                                    className="absolute top-2 right-2 size-10 sm:size-11 grid place-items-center bg-white/95 rounded-full shadow-sm hover:scale-105 transition-transform z-10"
                                 >
-                                    <span className={`material-symbols-outlined text-[16px] ${wishlistItems?.some(item => item._id === product._id) ? 'fill-1 text-primary' : 'text-slate-400'}`}>favorite</span>
+                                    <Heart aria-hidden="true" size={18} className={wishlistItems?.some(item => item._id === product._id) ? 'fill-primary text-primary' : 'text-stone-500'} />
                                 </button>
+                            <Link to={`/product/${product._id}`} className="block hover:text-primary">
+                            <h4 className="px-2.5 sm:px-3 pt-2.5 font-semibold text-sm leading-snug line-clamp-2 min-h-[calc(2.7em+0.625rem)] text-background-dark">{product.name}</h4>
+                            <div className="flex items-center gap-2 px-2.5 sm:px-3 pb-3 mt-1">
+                                <span className="font-semibold text-sm text-primary">₹{defaultPrice}</span>
                             </div>
-                            <h4 className="font-bold text-sm truncate">{product.name}</h4>
-                            <div className="flex items-center gap-2 mt-1">
-                                <span className="font-bold text-sm">₹{defaultPrice}</span>
-                            </div>
-                        </Link>
+                            </Link>
+                        </article>
                     );
                 })}
             </div>

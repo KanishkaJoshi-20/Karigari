@@ -6,6 +6,7 @@ import { addToCart } from "../redux/slices/cartSlice";
 import { toggleWishlist } from "../redux/slices/wishlistSlice";
 import { toast } from "sonner";
 import { FaFilter, FaTimes } from "react-icons/fa";
+import { Heart } from "lucide-react";
 import { Link, useParams, useSearchParams, useLocation } from "react-router-dom";
 import { getImageUrl } from "../utils/getImageUrl";
 import Pagination from "../components/Common/Pagination";
@@ -117,11 +118,11 @@ const CollectionPage = () => {
   }
 
   return (
-    <div className="flex flex-col lg:flex-row min-h-screen bg-gray-50">
+    <div className="flex flex-col lg:flex-row min-h-screen bg-background-light">
       {/* Mobile Filter Button */}
       <button
         onClick={toggleSidebar}
-        className="lg:hidden flex items-center gap-2 p-4 border-b bg-white sticky top-0 z-40"
+        className="lg:hidden flex items-center gap-2 px-4 py-3 text-sm font-medium border-b border-stone-200 bg-background-light sticky top-0 z-40"
       >
         <FaFilter />
         Filters
@@ -132,7 +133,7 @@ const CollectionPage = () => {
         ref={sidebarRef}
         className={`${isSidebarOpen ? "translate-x-0" : "-translate-x-full"
           } fixed inset-y-0 left-0 z-50 w-64 bg-white p-6 transition-transform duration-300 overflow-y-auto
-        lg:static lg:translate-x-0 lg:w-64 lg:border-r lg:border-gray-200`}
+        lg:static lg:translate-x-0 lg:w-64 lg:shrink-0 lg:border-r lg:border-stone-200`}
       >
         {/* Close button for mobile */}
         <button
@@ -208,10 +209,10 @@ const CollectionPage = () => {
       </aside>
 
       {/* Main Content */}
-      <section className="flex-1 p-4 lg:p-6">
+      <section className="flex-1 min-w-0 px-3 py-5 sm:px-5 lg:px-8 lg:py-8">
         {/* Header with Title and Sort */}
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6">
-          <h1 className="text-2xl lg:text-3xl font-bold uppercase text-gray-900">
+        <div className="flex flex-wrap justify-between items-center gap-x-3 gap-y-2 mb-3">
+          <h1 className="text-xl sm:text-2xl lg:text-3xl font-semibold tracking-tight text-background-dark">
             {selectedCategory}
           </h1>
 
@@ -220,7 +221,7 @@ const CollectionPage = () => {
               aria-label="Sort products"
               value={sortBy}
               onChange={handleSortChange}
-              className="px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary bg-white"
+              className="min-w-0 max-w-full px-2.5 sm:px-4 py-2 text-xs sm:text-sm border border-stone-200 rounded-default focus:outline-none focus:ring-2 focus:ring-primary bg-white"
             >
               {SORT_OPTIONS.map((option) => (
                 <option key={option.value} value={option.value}>
@@ -232,7 +233,7 @@ const CollectionPage = () => {
         </div>
 
         {/* Product Count */}
-        <p className="text-sm text-gray-600 mb-6">
+        <p className="text-xs sm:text-sm text-stone-600 mb-4 sm:mb-6">
           {selectedCategory === "Wishlist"
             ? `${filteredProducts.length} item${filteredProducts.length !== 1 ? 's' : ''} in wishlist`
             : `Showing ${filteredProducts.length} product${filteredProducts.length !== 1 ? 's' : ''}`
@@ -275,7 +276,7 @@ const CollectionPage = () => {
                 hidden: { opacity: 0 },
                 visible: { opacity: 1, transition: { staggerChildren: 0.1 } }
               }}
-              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 lg:gap-6 mb-8"
+              className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-4 lg:gap-5 mb-8"
             >
               {filteredProducts.map((product) => (
                 <Motion.div
@@ -284,40 +285,38 @@ const CollectionPage = () => {
                     hidden: { opacity: 0, y: 20 },
                     visible: { opacity: 1, y: 0 }
                   }}
-                  whileHover={{ y: -5 }}
+                  whileHover={{ y: -2 }}
                   transition={{ duration: 0.2 }}
-                  className="bg-white rounded-lg shadow hover:shadow-lg transition-shadow flex flex-col relative overflow-hidden group"
+                  className="min-w-0 bg-white rounded-lg border border-stone-200/80 hover:border-primary/30 transition-colors flex flex-col relative overflow-hidden group"
                 >
-                  <Link to={`/product/${product._id}`} className="block relative h-56 w-full cursor-pointer overflow-hidden bg-gray-100">
+                  <Link to={`/product/${product._id}`} className="block relative aspect-square w-full cursor-pointer overflow-hidden bg-stone-100">
                     <img
                       src={getImageUrl(product.image || product.images?.[0]?.url)}
                       alt={product.name}
                       loading="lazy"
                       className="absolute inset-0 h-full w-full object-cover group-hover:scale-105 transition-transform duration-300"
                     />
-                    <button
+                  </Link>
+                  <button
                       type="button"
                       onClick={(e) => {
                         e.preventDefault();
                         dispatch(toggleWishlist(product)).unwrap().catch((msg) => toast.error(msg));
                       }}
-                      className="absolute top-3 right-3 p-2 bg-white/80 backdrop-blur-md rounded-full shadow-sm hover:scale-110 transition-transform z-10"
+                      className="absolute top-2 right-2 sm:top-3 sm:right-3 size-10 sm:size-11 grid place-items-center bg-white/95 rounded-full shadow-sm hover:scale-105 transition-transform z-10"
                       aria-label={wishlistItems?.some(item => item._id === product._id) ? `Remove ${product.name} from wishlist` : `Add ${product.name} to wishlist`}
                     >
-                      <span aria-hidden="true" className={`material-symbols-outlined text-[18px] ${wishlistItems?.some(item => item._id === product._id) ? 'fill-1 text-primary' : 'text-slate-400'}`}>
-                        favorite
-                      </span>
+                      <Heart aria-hidden="true" size={18} className={wishlistItems?.some(item => item._id === product._id) ? 'fill-primary text-primary' : 'text-stone-500'} />
                     </button>
-                  </Link>
 
-                  <div className="p-4 flex flex-col flex-1">
+                  <div className="p-2.5 sm:p-3.5 flex flex-col flex-1 min-w-0">
                     <Link to={`/product/${product._id}`} className="block hover:text-primary transition-colors">
-                      <h3 className="font-semibold text-base line-clamp-2">
+                      <h3 className="font-semibold text-sm sm:text-base leading-snug min-h-[2.7em] line-clamp-2 text-background-dark">
                         {product.name}
                       </h3>
                     </Link>
 
-                    <p className="text-sm text-gray-500 mb-2">
+                    <p className="text-xs sm:text-sm text-stone-600 truncate mb-2">
                       {product.category}
                     </p>
 
@@ -330,8 +329,8 @@ const CollectionPage = () => {
                       </div>
                     )}
 
-                    <div className="flex justify-between items-center mt-auto pt-3 border-t border-gray-100">
-                      <span className="font-bold text-lg text-primary">
+                    <div className="flex flex-col items-stretch sm:flex-row sm:flex-wrap sm:justify-between sm:items-center gap-1.5 sm:gap-2 mt-auto pt-2 border-t border-stone-100">
+                      <span className="font-semibold text-sm sm:text-base text-primary">
                         ₹{product.price}
                       </span>
 
@@ -342,7 +341,7 @@ const CollectionPage = () => {
                           e.preventDefault();
                           handleAddToCart(product);
                         }}
-                        className="bg-black text-white px-3 py-1.5 rounded text-sm hover:bg-gray-800 focus:ring-2 focus:ring-primary/50 transition-colors z-10 disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="bg-background-dark text-white min-h-11 px-2.5 sm:px-3.5 py-1.5 rounded-default text-xs sm:text-sm font-medium hover:bg-primary focus:ring-2 focus:ring-primary/50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                       >
                         {product.countInStock > 0 ? "Add" : "Out of stock"}
                       </button>

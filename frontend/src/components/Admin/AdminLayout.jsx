@@ -112,28 +112,30 @@ const AdminLayout = () => {
   }
 
   return (
-    <div className="min-h-screen flex flex-col md:flex-row bg-gray-100">
+    <div className="min-h-dvh flex flex-col md:flex-row bg-background-light">
 
       {/* Mobile Top Bar */}
-      <div className="md:hidden flex items-center gap-4 bg-gray-900 text-white p-4">
-        <button type="button" aria-label="Toggle admin menu" onClick={toggleSidebar}>
+      <div className="md:hidden flex items-center gap-3 bg-background-dark text-white px-4 py-3">
+        <button type="button" aria-label="Toggle admin menu" aria-expanded={isSidebarOpen} onClick={toggleSidebar} className="size-10 grid place-items-center rounded-default hover:bg-white/10">
           <FaBars size={22} />
         </button>
         <span className="text-lg font-semibold">Karigari Admin</span>
       </div>
 
+      {isSidebarOpen && <button type="button" aria-label="Close admin menu overlay" onClick={() => setIsSidebarOpen(false)} className="fixed inset-0 bg-black/40 md:hidden z-20" />}
+
       {/* Sidebar */}
       <div
-        className={`bg-gray-900 text-white w-64 min-h-screen absolute md:relative
+        className={`bg-background-dark text-white w-64 md:w-56 lg:w-64 shrink-0 fixed inset-y-0 left-0 md:relative md:min-h-screen overflow-y-auto
         transform ${
-          isSidebarOpen ? "translate-x-0" : "-translate-x-full"
-        } md:translate-x-0 transition-transform duration-300 z-20`}
+          isSidebarOpen ? "translate-x-0 visible" : "-translate-x-full invisible"
+        } md:visible md:translate-x-0 transition-transform duration-300 z-30`}
       >
         <AdminSidebar onClose={() => setIsSidebarOpen(false)} />
       </div>
 
       {/* Main Content */}
-      <main className="flex-grow p-6 overflow-auto">
+      <main className="flex-1 min-w-0 px-3 py-5 sm:p-6 lg:p-8 overflow-auto">
         {sandboxPayments && (
           <div role="status" className="mb-4 rounded-lg border border-amber-300 bg-amber-50 px-4 py-2.5 text-sm font-medium text-amber-900 flex items-center justify-between gap-2">
             <span>Razorpay Test Mode Active — Test credentials only; no real money or live payments are processed.</span>
